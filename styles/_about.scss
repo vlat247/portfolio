@@ -1,0 +1,89 @@
+/* About */
+.about-layout {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  gap: 3rem;
+  align-items: end;
+  min-height: 80svh;
+  padding-top: 10vh;
+}
+
+.about-copy h2 {
+  margin: 0;
+  font-size: clamp(2.4rem, 5vw, 4.8rem);
+  line-height: 0.96;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  max-width: 7ch;
+}
+
+.about-copy p {
+  font-size: 0.94rem;
+  line-height: 1.85;
+  color: var(--muted);
+  max-width: 32rem;
+}
+
+.about-lead {
+  margin: 1.75rem 0 0;
+  color: rgba(244, 241, 235, 0.82) !important;
+}
+
+.about-cols {
+  margin-top: 2.25rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.75rem 2.5rem;
+}
+
+.about-label {
+  display: block;
+  margin-bottom: 0.75rem;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 235, 0.45);
+}
+
+.about-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: rgba(244, 241, 235, 0.76);
+}
+
+.about-links {
+  margin-top: 2.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 1.4rem;
+  pointer-events: auto;
+}
+
+.about-link {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 235, 0.78);
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid rgba(244, 241, 235, 0.2);
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.about-link:hover {
+  color: #fff;
+  border-color: rgba(244, 241, 235, 0.75);
+}
+
+.about-spacer {
+  min-height: 20rem;
+}
+

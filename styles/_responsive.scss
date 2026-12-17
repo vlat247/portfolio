@@ -1,0 +1,62 @@
+@media (max-width: 900px) {
+  .nav-links {
+    display: none;
+  }
+
+  .works-overlay {
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-top: 6.5rem;
+  }
+
+  .project-card {
+    width: min(24rem, 100%);
+    margin-top: auto;
+    margin-bottom: 2rem;
+  }
+
+  .about-layout {
+    grid-template-columns: 1fr;
+    align-items: start;
+    min-height: auto;
+    padding-top: 16vh;
+  }
+
+  .about-spacer {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .story-section {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+
+  .section-inner--home {
+    margin-left: 0;
+  }
+
+  .home-title {
+    max-width: 9ch;
+  }
+
+  .about-cols {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .clock {
+    display: none;
+  }
+
+  .footer-note {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint__line::after {
+    animation: none;
+  }
+}

@@ -1,0 +1,111 @@
+/* Works overlay */
+.works-overlay {
+  position: sticky;
+  top: 0;
+  min-height: 100svh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 7rem clamp(1.25rem, 4vw, 2.5rem) 2.5rem;
+  pointer-events: none;
+}
+
+.works-overlay > * {
+  pointer-events: auto;
+}
+
+.works-heading {
+  max-width: 20rem;
+}
+
+.works-heading h2 {
+  margin: 0;
+  font-size: clamp(2rem, 4.5vw, 3.8rem);
+  line-height: 1;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+}
+
+.works-heading p {
+  margin: 1rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.project-card {
+  width: min(22rem, calc(100vw - 2.5rem));
+  padding: 1.25rem 1.25rem 1.1rem;
+  background: rgba(12, 10, 18, 0.46);
+  border: 1px solid rgba(244, 241, 235, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 2px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+.project-card__index {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  color: rgba(244, 241, 235, 0.45);
+  margin: 0 0 0.9rem;
+}
+
+.project-card__name {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+.project-card__desc {
+  margin: 0.7rem 0 0;
+  font-size: 0.84rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.project-card__stack {
+  margin: 1rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.8rem;
+  list-style: none;
+  padding: 0;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 235, 0.58);
+}
+
+.project-card__links {
+  margin-top: 1.2rem;
+  display: flex;
+  gap: 1.1rem;
+}
+
+.project-card__link {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 235, 0.82);
+  border-bottom: 1px solid rgba(244, 241, 235, 0.28);
+  padding-bottom: 0.2rem;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.project-card__link:hover {
+  color: #fff;
+  border-color: rgba(244, 241, 235, 0.8);
+}
+
+.project-card__hint {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+

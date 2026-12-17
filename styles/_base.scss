@@ -1,0 +1,175 @@
+:root {
+  --bg: #0b0812;
+  --bg-deep: #05040a;
+  --sand: #d6c1a1;
+  --sand-dark: #8f7a63;
+  --ink: #f4f1eb;
+  --muted: rgba(244, 241, 235, 0.62);
+  --line: rgba(244, 241, 235, 0.16);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  background:
+    radial-gradient(ellipse 90% 60% at 50% -10%, #22163a 0%, transparent 60%),
+    linear-gradient(180deg, #0d0918 0%, #05040a 100%);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+::selection {
+  background: #e8dcc8;
+  color: #0b0812;
+}
+
+canvas {
+  display: block;
+}
+
+.site-shell {
+  position: relative;
+  min-height: 100svh;
+}
+
+.scene-fixed {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.scene-fixed canvas {
+  pointer-events: auto;
+}
+
+.scroll-story {
+  position: relative;
+  z-index: 2;
+  /* Let pointer events reach the WebGL canvas underneath; interactive
+     descendants opt back in individually. */
+  pointer-events: none;
+}
+
+.story-section {
+  position: relative;
+  min-height: 100svh;
+  padding: 7rem 1.5rem 3rem;
+  display: flex;
+  align-items: flex-start;
+}
+
+.story-section--home {
+  align-items: flex-end;
+  padding-bottom: 10vh;
+}
+
+.story-section--works {
+  min-height: 320svh;
+  align-items: flex-start;
+}
+
+.story-section--about {
+  min-height: 140svh;
+  align-items: center;
+}
+
+.section-inner {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+
+.section-inner--home {
+  max-width: 34rem;
+  margin-left: clamp(1.5rem, 6vw, 7rem);
+  padding-bottom: 6vh;
+}
+
+.eyebrow {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 1.25rem;
+}
+
+.home-title {
+  margin: 0;
+  font-size: clamp(2.8rem, 7vw, 6.2rem);
+  line-height: 0.92;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  max-width: 8ch;
+}
+
+.home-copy {
+  margin: 1.75rem 0 0;
+  max-width: 28rem;
+  font-size: 0.98rem;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.scroll-hint {
+  margin-top: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 235, 0.45);
+}
+
+.scroll-hint__line {
+  width: 3.5rem;
+  height: 1px;
+  background: rgba(244, 241, 235, 0.35);
+  position: relative;
+  overflow: hidden;
+}
+
+.scroll-hint__line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(244, 241, 235, 0.9);
+  transform: translateX(-100%);
+  animation: hint-slide 2.2s ease-in-out infinite;
+}
+
+@keyframes hint-slide {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(120%); }
+}
+
