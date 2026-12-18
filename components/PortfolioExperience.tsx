@@ -11,7 +11,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 const PortfolioScene = dynamic(() => import("@/components/scene/PortfolioScene"), {
   ssr: false,
-  loading: () => <div className="loading-screen">Loading the little world…</div>,
+  loading: () => <div className="loading-screen" aria-hidden />,
 });
 
 export function PortfolioExperience() {

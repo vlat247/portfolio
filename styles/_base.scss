@@ -53,6 +53,8 @@ button {
 
 canvas {
   display: block;
+  /* Keep the low-resolution render crisp when the browser scales it up. */
+  image-rendering: pixelated;
 }
 
 .site-shell {

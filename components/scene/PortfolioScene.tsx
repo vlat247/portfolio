@@ -5,7 +5,12 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import nebulaVertex from "@/shaders/nebula.vert.glsl";
 import nebulaFragment from "@/shaders/nebula.frag.glsl";
+import pixelationVertex from "@/shaders/pixelation.vert.glsl";
+import pixelationFragment from "@/shaders/pixelation.frag.glsl";
+import starsVertex from "@/shaders/stars.vert.glsl";
+import starsFragment from "@/shaders/stars.frag.glsl";
 import { projects, type Project } from "@/lib/projects";
+import { Bear, RestingBear } from "./Bear";
 
 type SceneProps = {
   progressRef: React.MutableRefObject<number>;
@@ -19,11 +24,11 @@ const SAND_DARK = "#a68d6a";
 const ROCK = "#8a7660";
 
 // Reused every frame — keeps the render loop allocation-free.
-const CAM_HOME = new THREE.Vector3(0.35, 0.55, 6.4);
+// Home camera & look targets are computed dynamically per aspect ratio so the
+// asteroid + polar bear stay anchored cleanly in the bottom-left corner.
 const CAM_CLOSE = new THREE.Vector3(0, 1.6, 2.4);
 const CAM_ISO = new THREE.Vector3(2.8, 2.8, 2.8);
 const CAM_ABOUT = new THREE.Vector3(1.8, 1.55, 1.8);
-const LOOK_HOME = new THREE.Vector3(0, 0.25, 0);
 const LOOK_SURFACE = new THREE.Vector3(0, 0.8, 0);
 const LOOK_WORKS = new THREE.Vector3(0, 0.7, 0);
 // Look slightly left of the bear so it rests on the right side of the frame.
@@ -53,194 +58,6 @@ function useReducedMotion() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
   return reduced;
-}
-
-/** A simple low-poly bear built from primitives. */
-function Bear({
-  progressRef,
-  walkingRef,
-}: {
-  progressRef: React.MutableRefObject<number>;
-  walkingRef: React.MutableRefObject<boolean>;
-}) {
-  const group = useRef<THREE.Group>(null);
-  const head = useRef<THREE.Group>(null);
-  const leftArm = useRef<THREE.Mesh>(null);
-  const rightArm = useRef<THREE.Mesh>(null);
-  const leftLeg = useRef<THREE.Mesh>(null);
-  const rightLeg = useRef<THREE.Mesh>(null);
-  const music = useRef<THREE.Group>(null);
-
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    const p = progressRef.current;
-    const walkPhase = smoothstep(0.42, 0.78, p);
-    const isWalking = walkPhase > 0.01 && walkPhase < 0.99;
-    walkingRef.current = isWalking;
-    const rest = smoothstep(0.86, 0.96, p);
-
-    if (group.current) {
-      // Idle bob
-      const bob = Math.sin(t * 1.8) * 0.015;
-      const walkBob = isWalking ? Math.abs(Math.sin(t * 6)) * 0.03 : 0;
-      group.current.position.y = bob + walkBob;
-
-      // Lying down on pillow at the end
-      group.current.rotation.x = lerp(0, -Math.PI / 2.35, rest);
-      group.current.position.z = lerp(0, 0.18, rest);
-      group.current.position.y += lerp(0, -0.12, rest);
-    }
-
-    if (head.current) {
-      const idleNod = Math.sin(t * 1.4) * 0.08;
-      const idleTurn = Math.sin(t * 0.7) * 0.12;
-      const lookAround = isWalking && Math.sin(t * 0.9) > 0.75 ? Math.sin(t * 1.6) * 0.35 : 0;
-      head.current.rotation.y = idleTurn + lookAround;
-      head.current.rotation.x = idleNod * 0.4 - lerp(0, 0.15, rest);
-      head.current.rotation.z = Math.sin(t * 1.2) * 0.04;
-    }
-
-    const swing = isWalking ? Math.sin(t * 6) * 0.55 : Math.sin(t * 1.2) * 0.06;
-    if (leftLeg.current) leftLeg.current.rotation.x = swing;
-    if (rightLeg.current) rightLeg.current.rotation.x = -swing;
-    if (leftArm.current) leftArm.current.rotation.x = -swing * 0.7 + lerp(0, -0.4, rest);
-    if (rightArm.current) rightArm.current.rotation.x = swing * 0.7 + lerp(0, -0.4, rest);
-
-    if (music.current) {
-      music.current.rotation.y = t * 0.4;
-      music.current.position.y = 0.92 + Math.sin(t * 1.5) * 0.03;
-      music.current.visible = p < 0.96;
-    }
-  });
-
-  const white = "#f4f1ec";
-  const dark = "#1a1820";
-
-  return (
-    <group ref={group}>
-      {/* Body */}
-      <mesh castShadow receiveShadow position={[0, 0.42, 0]}>
-        <boxGeometry args={[0.42, 0.45, 0.34]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      {/* Belly */}
-      <mesh position={[0, 0.4, 0.16]}>
-        <boxGeometry args={[0.26, 0.28, 0.06]} />
-        <meshStandardMaterial color="#ece6dc" roughness={0.9} flatShading />
-      </mesh>
-
-      {/* Head */}
-      <group ref={head} position={[0, 0.82, 0.02]}>
-        <mesh castShadow>
-          <boxGeometry args={[0.38, 0.34, 0.34]} />
-          <meshStandardMaterial color={white} roughness={0.85} flatShading />
-        </mesh>
-        {/* Snout */}
-        <mesh position={[0, -0.06, 0.18]}>
-          <boxGeometry args={[0.18, 0.14, 0.08]} />
-          <meshStandardMaterial color="#efe9df" roughness={0.9} flatShading />
-        </mesh>
-        {/* Nose */}
-        <mesh position={[0, -0.02, 0.23]}>
-          <boxGeometry args={[0.06, 0.04, 0.03]} />
-          <meshStandardMaterial color={dark} roughness={0.6} />
-        </mesh>
-        {/* Eyes */}
-        <mesh position={[-0.08, 0.04, 0.175]}>
-          <boxGeometry args={[0.035, 0.035, 0.01]} />
-          <meshStandardMaterial color={dark} />
-        </mesh>
-        <mesh position={[0.08, 0.04, 0.175]}>
-          <boxGeometry args={[0.035, 0.035, 0.01]} />
-          <meshStandardMaterial color={dark} />
-        </mesh>
-        {/* Ears */}
-        <mesh position={[-0.16, 0.2, 0]} castShadow>
-          <boxGeometry args={[0.1, 0.1, 0.08]} />
-          <meshStandardMaterial color={white} roughness={0.85} flatShading />
-        </mesh>
-        <mesh position={[0.16, 0.2, 0]} castShadow>
-          <boxGeometry args={[0.1, 0.1, 0.08]} />
-          <meshStandardMaterial color={white} roughness={0.85} flatShading />
-        </mesh>
-        <mesh position={[-0.16, 0.2, 0.03]}>
-          <boxGeometry args={[0.05, 0.05, 0.03]} />
-          <meshStandardMaterial color="#e8d6d8" roughness={0.9} />
-        </mesh>
-        <mesh position={[0.16, 0.2, 0.03]}>
-          <boxGeometry args={[0.05, 0.05, 0.03]} />
-          <meshStandardMaterial color="#e8d6d8" roughness={0.9} />
-        </mesh>
-
-        {/* Headphones */}
-        <mesh position={[0, 0.06, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <torusGeometry args={[0.23, 0.028, 8, 24, Math.PI]} />
-          <meshStandardMaterial color={dark} roughness={0.4} metalness={0.2} />
-        </mesh>
-        <mesh position={[-0.24, 0.02, 0]} castShadow>
-          <cylinderGeometry args={[0.09, 0.09, 0.08, 12]} />
-          <meshStandardMaterial color={dark} roughness={0.35} metalness={0.2} />
-        </mesh>
-        <mesh position={[0.24, 0.02, 0]} castShadow>
-          <cylinderGeometry args={[0.09, 0.09, 0.08, 12]} />
-          <meshStandardMaterial color={dark} roughness={0.35} metalness={0.2} />
-        </mesh>
-        <mesh position={[-0.285, 0.02, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.075, 0.075, 0.03, 12]} />
-          <meshStandardMaterial color="#2a2830" roughness={0.5} metalness={0.15} />
-        </mesh>
-        <mesh position={[0.285, 0.02, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.075, 0.075, 0.03, 12]} />
-          <meshStandardMaterial color="#2a2830" roughness={0.5} metalness={0.15} />
-        </mesh>
-      </group>
-
-      {/* Arms */}
-      <mesh ref={leftArm} position={[-0.28, 0.42, 0]} castShadow>
-        <boxGeometry args={[0.12, 0.34, 0.14]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      <mesh ref={rightArm} position={[0.28, 0.42, 0]} castShadow>
-        <boxGeometry args={[0.12, 0.34, 0.14]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-
-      {/* Legs */}
-      <mesh ref={leftLeg} position={[-0.1, 0.1, 0]} castShadow>
-        <boxGeometry args={[0.14, 0.24, 0.16]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      <mesh ref={rightLeg} position={[0.1, 0.1, 0]} castShadow>
-        <boxGeometry args={[0.14, 0.24, 0.16]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      {/* Feet */}
-      <mesh position={[-0.1, -0.02, 0.04]} castShadow>
-        <boxGeometry args={[0.15, 0.07, 0.22]} />
-        <meshStandardMaterial color="#ece6dc" roughness={0.9} flatShading />
-      </mesh>
-      <mesh position={[0.1, -0.02, 0.04]} castShadow>
-        <boxGeometry args={[0.15, 0.07, 0.22]} />
-        <meshStandardMaterial color="#ece6dc" roughness={0.9} flatShading />
-      </mesh>
-
-      {/* Tiny floating music notes */}
-      <group ref={music} position={[0.45, 0.92, 0]}>
-        <mesh position={[0, 0, 0]}>
-          <sphereGeometry args={[0.025, 6, 6]} />
-          <meshBasicMaterial color="#d9d2ff" transparent opacity={0.75} />
-        </mesh>
-        <mesh position={[0.12, 0.12, -0.05]}>
-          <sphereGeometry args={[0.018, 6, 6]} />
-          <meshBasicMaterial color="#d9d2ff" transparent opacity={0.55} />
-        </mesh>
-        <mesh position={[-0.05, 0.2, 0.04]}>
-          <sphereGeometry args={[0.014, 6, 6]} />
-          <meshBasicMaterial color="#d9d2ff" transparent opacity={0.4} />
-        </mesh>
-      </group>
-    </group>
-  );
 }
 
 function Asteroid() {
@@ -392,85 +209,58 @@ function Nebula() {
   );
 }
 
-function SpaceParticles({ count = 240 }) {
+function Stars({ count = 1000 }) {
+  const material = useRef<THREE.ShaderMaterial>(null);
   const ref = useRef<THREE.Points>(null);
-  const positions = useMemo(() => {
-    const arr = new Float32Array(count * 3);
+
+  const attributes = useMemo(() => {
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const brights = new Float32Array(count);
+
     for (let i = 0; i < count; i++) {
-      const r = 6 + Math.random() * 10;
+      // Even spherical shell around the camera path.
+      const r = 14 + Math.random() * 10;
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      arr[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      arr[i * 3 + 1] = (Math.random() - 0.5) * 8;
-      arr[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      const u = Math.random() * 2 - 1;
+      const s = Math.sqrt(1 - u * u);
+
+      positions[i * 3] = r * s * Math.cos(theta);
+      positions[i * 3 + 1] = r * u;
+      positions[i * 3 + 2] = r * s * Math.sin(theta);
+
+      const hero = Math.random() > 0.92;
+      sizes[i] = hero ? 2 : 1;
+      brights[i] = hero ? 0.88 + Math.random() * 0.12 : 0.22 + Math.random() * 0.5;
+      phases[i] = Math.random() * Math.PI * 2;
     }
-    return arr;
+
+    return { positions, sizes, phases, brights };
   }, [count]);
 
   useFrame((state) => {
-    if (!ref.current) return;
-    ref.current.rotation.y = state.clock.elapsedTime * 0.01;
+    if (material.current) material.current.uniforms.uTime.value = state.clock.elapsedTime;
+    if (ref.current) ref.current.rotation.y = state.clock.elapsedTime * 0.006;
   });
 
   return (
     <points ref={ref}>
       <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+        <bufferAttribute attach="attributes-position" args={[attributes.positions, 3]} />
+        <bufferAttribute attach="attributes-aSize" args={[attributes.sizes, 1]} />
+        <bufferAttribute attach="attributes-aPhase" args={[attributes.phases, 1]} />
+        <bufferAttribute attach="attributes-aBright" args={[attributes.brights, 1]} />
       </bufferGeometry>
-      <pointsMaterial color="#f4f1eb" size={0.025} sizeAttenuation transparent opacity={0.85} />
+      <shaderMaterial
+        ref={material}
+        vertexShader={starsVertex}
+        fragmentShader={starsFragment}
+        uniforms={{ uTime: { value: 0 } }}
+        transparent={false}
+        depthWrite={false}
+      />
     </points>
-  );
-}
-
-function FloatingSymbols() {
-  const group = useRef<THREE.Group>(null);
-  const symbols = useMemo(
-    () =>
-      ["+", "×", "÷", "∑", "π", "∞", "△", "○", "∿", "{ }", "ƒ"].map((s, i) => ({
-        s,
-        pos: [
-          (Math.random() - 0.5) * 10,
-          (Math.random() - 0.5) * 6,
-          -2 - Math.random() * 6,
-        ] as [number, number, number],
-        rot: Math.random() * Math.PI,
-        speed: 0.15 + Math.random() * 0.2,
-      })),
-    [],
-  );
-
-  useFrame((state) => {
-    if (!group.current) return;
-    group.current.children.forEach((child, i) => {
-      child.position.y += Math.sin(state.clock.elapsedTime * symbols[i].speed + i) * 0.0008;
-      child.rotation.z += 0.001;
-    });
-  });
-
-  // simple symbols using tiny meshes (rings/boxes) to avoid font dependencies
-  return (
-    <group ref={group}>
-      {symbols.map((item, i) => (
-        <group key={i} position={item.pos} rotation={[0, 0, item.rot]}>
-          {i % 3 === 0 ? (
-            <mesh>
-              <torusGeometry args={[0.12, 0.012, 8, 20]} />
-              <meshBasicMaterial color="#e8e1f5" transparent opacity={0.22} />
-            </mesh>
-          ) : i % 3 === 1 ? (
-            <mesh>
-              <boxGeometry args={[0.22, 0.015, 0.015]} />
-              <meshBasicMaterial color="#e8e1f5" transparent opacity={0.2} />
-            </mesh>
-          ) : (
-            <mesh rotation={[0, 0, Math.PI / 4]}>
-              <boxGeometry args={[0.18, 0.015, 0.015]} />
-              <meshBasicMaterial color="#e8e1f5" transparent opacity={0.18} />
-            </mesh>
-          )}
-        </group>
-      ))}
-    </group>
   );
 }
 
@@ -494,14 +284,16 @@ function SceneRig({
   activeProjectRef,
   onProjectHover,
 }: SceneProps) {
-  const { camera, pointer } = useThree();
+  const { camera, pointer, size } = useThree();
   const world = useRef<THREE.Group>(null);
   const asteroidGroup = useRef<THREE.Group>(null);
   const bearOnAsteroid = useRef<THREE.Group>(null);
   const walkingBear = useRef<THREE.Group>(null);
   const walkingRef = useRef(false);
   const reduced = useReducedMotion();
-  const look = useRef(new THREE.Vector3(0, 0.6, 0));
+  const camHome = useRef(new THREE.Vector3(1.85, 2.22, 5.65));
+  const lookHome = useRef(new THREE.Vector3(1.75, 1.76, 0));
+  const look = useRef(new THREE.Vector3(1.75, 1.76, 0));
   const desiredCam = useRef(new THREE.Vector3());
   const roadPoint = useRef(new THREE.Vector3());
   const roadTangent = useRef(new THREE.Vector3());
@@ -520,6 +312,7 @@ function SceneRig({
   }, []);
 
   useFrame((state) => {
+    (window as unknown as { __debug?: unknown }).__debug = { camera: state.camera, scene: state.scene };
     const raw = progressRef.current;
     const p = clamp01(raw);
     const t = state.clock.elapsedTime;
@@ -531,30 +324,45 @@ function SceneRig({
     const toAbout = smoothstep(0.82, 0.96, p); // move to pillow / about
     const walkPhase = smoothstep(0.44, 0.82, p);
 
+    // Responsive bottom-left framing for the home hero:
+    // Shifting camera + look target to the right (+X) and slightly upward (+Y)
+    // places the asteroid + sitting polar bear cleanly in the bottom-left corner
+    // across wide desktop monitors without cropping on narrow/mobile viewports.
+    const aspect = size.width / Math.max(1, size.height);
+    const isNarrow = aspect < 0.9;
+    const homeDistZ = isNarrow ? 6.5 : 5.65;
+    const homeOffsetX = isNarrow
+      ? THREE.MathUtils.clamp(aspect * 0.55, 0.18, 0.5)
+      : THREE.MathUtils.clamp(aspect * 1.15, 0.95, 2.25);
+    camHome.current.set(homeOffsetX, 2.22, homeDistZ);
+    lookHome.current.set(homeOffsetX * 0.95, 1.76, 0);
+
     // Camera targets
-    desiredCam.current.copy(CAM_HOME).lerp(CAM_CLOSE, approach);
+    desiredCam.current.copy(camHome.current).lerp(CAM_CLOSE, approach);
     desiredCam.current.lerp(CAM_ISO, works);
     desiredCam.current.lerp(CAM_ABOUT, toAbout);
 
     // Mouse parallax mostly in home
-    const parallaxAmount = (1 - works) * 0.35;
+    const parallaxAmount = (1 - works) * 0.28;
     desiredCam.current.x += pointer.x * parallaxAmount;
-    desiredCam.current.y += pointer.y * parallaxAmount * 0.4;
+    desiredCam.current.y += pointer.y * parallaxAmount * 0.35;
 
     const damp = reduced.current ? 1 : 0.06;
     camera.position.lerp(desiredCam.current, damp);
 
     // Look target
-    look.current.copy(LOOK_HOME).lerp(LOOK_SURFACE, approach);
+    look.current.copy(lookHome.current).lerp(LOOK_SURFACE, approach);
     look.current.lerp(LOOK_WORKS, works);
     look.current.lerp(LOOK_ABOUT, toAbout);
     camera.lookAt(look.current);
 
     // Asteroid rotation / reveal
     if (asteroidGroup.current) {
-      const spin = reduced.current ? 0 : t * 0.08;
-      asteroidGroup.current.rotation.y = spin + approach * 1.2;
-      asteroidGroup.current.rotation.x = lerp(0.2, -0.45, tilt) + lerp(0, 0.2, works);
+      // Face the bear slightly right (~21deg) from the bottom-left corner to match
+      // the reference 3/4 view; rotate further once scroll transitions begin.
+      const homeYaw = 0.36;
+      asteroidGroup.current.rotation.y = lerp(homeYaw, homeYaw + 1.15, approach);
+      asteroidGroup.current.rotation.x = lerp(0.14, -0.45, tilt) + lerp(0, 0.2, works);
       asteroidGroup.current.rotation.z = lerp(0, 0.08, tilt);
       asteroidGroup.current.position.y = lerp(-0.2, -0.45, tilt);
     }
@@ -563,8 +371,8 @@ function SceneRig({
     if (bearOnAsteroid.current) {
       const sitScale = 1 - smoothstep(0.34, 0.46, p);
       bearOnAsteroid.current.visible = sitScale > 0.02;
-      bearOnAsteroid.current.scale.setScalar(0.55 * Math.max(0.001, sitScale));
-      bearOnAsteroid.current.position.y = 1.0 + Math.sin(t * 1.8) * 0.01;
+      bearOnAsteroid.current.scale.setScalar(1.15 * Math.max(0.001, sitScale));
+      bearOnAsteroid.current.position.y = 0.94 + Math.sin(t * 1.5) * 0.008;
     }
 
     // Walking bear on the road
@@ -611,34 +419,34 @@ function SceneRig({
       <fog attach="fog" args={["#090713", 6, 16]} />
       <Nebula />
 
-      <ambientLight intensity={0.55} color="#cdbfff" />
+      <ambientLight intensity={0.62} color="#d6ccff" />
       <directionalLight
-        position={[4, 6, 3]}
-        intensity={1.35}
-        color="#ffe9c9"
+        position={[4, 6, 4]}
+        intensity={1.4}
+        color="#fff0d8"
         castShadow
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
       />
-      <pointLight position={[-4, 2, -3]} intensity={0.7} color="#8a7dff" />
-      <pointLight position={[0, -2, 2]} intensity={0.25} color="#ffb4e1" />
+      {/* Cool back/top rim light keeps the white fur & dark headphone arch crisp against space */}
+      <pointLight position={[-3.2, 3.6, -2.6]} intensity={1.15} color="#9eb4ff" />
+      <pointLight position={[0, -2, 2.5]} intensity={0.3} color="#ffb4e1" />
 
-      <SpaceParticles />
-      <FloatingSymbols />
+      <Stars />
 
       <group ref={world}>
         <group ref={asteroidGroup}>
           <Asteroid />
           <Road />
 
-          {/* Bear sitting on the asteroid (home scene) */}
-          <group ref={bearOnAsteroid} position={[0, 1.0, 0]} scale={0.55}>
-            <Bear progressRef={progressRef} walkingRef={walkingRef} />
+          {/* Bear sitting on the asteroid (home scene) — framed in bottom-left */}
+          <group ref={bearOnAsteroid} position={[0, 0.94, 0.05]} scale={1.15}>
+            <Bear progressRef={progressRef} walkingRef={walkingRef} mode="sit" />
           </group>
 
           {/* Walking bear (works scene) */}
           <group ref={walkingBear} position={[-0.75, 0.96, 0.55]} scale={0.32} visible={false}>
-            <Bear progressRef={progressRef} walkingRef={walkingRef} />
+            <Bear progressRef={progressRef} walkingRef={walkingRef} mode="walk" />
           </group>
 
           {/* Resting bear on pillow (about scene) */}
@@ -661,99 +469,76 @@ function SceneRig({
   );
 }
 
-function RestingBear({ progressRef }: { progressRef: React.MutableRefObject<number> }) {
-  const ref = useRef<THREE.Group>(null);
-  const head = useRef<THREE.Group>(null);
-  useFrame((state) => {
-    const p = progressRef.current;
-    const show = smoothstep(0.86, 0.95, p);
-    if (!ref.current) return;
-    ref.current.visible = show > 0.01;
-    ref.current.scale.setScalar(0.32 * show);
-    if (head.current) {
-      const t = state.clock.elapsedTime;
-      head.current.rotation.z = Math.sin(t * 0.9) * 0.05;
-      head.current.rotation.x = Math.sin(t * 0.6) * 0.04;
-    }
-  });
 
-  const white = "#f4f1ec";
-  const dark = "#1a1820";
-  return (
-    <group ref={ref} position={[0.72, 1.08, -0.52]} rotation={[-Math.PI / 2.35, 0, -0.45]} scale={0.0001}>
-      <mesh castShadow position={[0, 0.42, 0]}>
-        <boxGeometry args={[0.42, 0.45, 0.34]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      <group ref={head} position={[0, 0.82, 0.02]}>
-        <mesh castShadow>
-          <boxGeometry args={[0.38, 0.34, 0.34]} />
-          <meshStandardMaterial color={white} roughness={0.85} flatShading />
-        </mesh>
-        <mesh position={[0, -0.06, 0.18]}>
-          <boxGeometry args={[0.18, 0.14, 0.08]} />
-          <meshStandardMaterial color="#efe9df" roughness={0.9} flatShading />
-        </mesh>
-        <mesh position={[0, -0.02, 0.23]}>
-          <boxGeometry args={[0.06, 0.04, 0.03]} />
-          <meshStandardMaterial color={dark} />
-        </mesh>
-        <mesh position={[-0.08, 0.04, 0.175]}>
-          <boxGeometry args={[0.035, 0.035, 0.01]} />
-          <meshStandardMaterial color={dark} />
-        </mesh>
-        <mesh position={[0.08, 0.04, 0.175]}>
-          <boxGeometry args={[0.035, 0.035, 0.01]} />
-          <meshStandardMaterial color={dark} />
-        </mesh>
-        <mesh position={[-0.16, 0.2, 0]} castShadow>
-          <boxGeometry args={[0.1, 0.1, 0.08]} />
-          <meshStandardMaterial color={white} roughness={0.85} flatShading />
-        </mesh>
-        <mesh position={[0.16, 0.2, 0]} castShadow>
-          <boxGeometry args={[0.1, 0.1, 0.08]} />
-          <meshStandardMaterial color={white} roughness={0.85} flatShading />
-        </mesh>
-        <mesh position={[0, 0.06, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <torusGeometry args={[0.23, 0.028, 8, 24, Math.PI]} />
-          <meshStandardMaterial color={dark} roughness={0.4} metalness={0.2} />
-        </mesh>
-        <mesh position={[-0.24, 0.02, 0]} castShadow>
-          <cylinderGeometry args={[0.09, 0.09, 0.08, 12]} />
-          <meshStandardMaterial color={dark} roughness={0.35} metalness={0.2} />
-        </mesh>
-        <mesh position={[0.24, 0.02, 0]} castShadow>
-          <cylinderGeometry args={[0.09, 0.09, 0.08, 12]} />
-          <meshStandardMaterial color={dark} roughness={0.35} metalness={0.2} />
-        </mesh>
-      </group>
-      <mesh position={[-0.28, 0.42, 0]} castShadow>
-        <boxGeometry args={[0.12, 0.34, 0.14]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      <mesh position={[0.28, 0.42, 0]} castShadow>
-        <boxGeometry args={[0.12, 0.34, 0.14]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      <mesh position={[-0.1, 0.1, 0]} castShadow>
-        <boxGeometry args={[0.14, 0.24, 0.16]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-      <mesh position={[0.1, 0.1, 0]} castShadow>
-        <boxGeometry args={[0.14, 0.24, 0.16]} />
-        <meshStandardMaterial color={white} roughness={0.85} flatShading />
-      </mesh>
-    </group>
-  );
+function PixelationEffect({ pixelSize = 4 }: { pixelSize?: number }) {
+  const { gl, scene, camera, size } = useThree();
+
+  const { target, material, quadScene, quadCamera } = useMemo(() => {
+    const rt = new THREE.WebGLRenderTarget(1, 1, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.HalfFloatType,
+      depthBuffer: true,
+      stencilBuffer: false,
+    });
+    rt.texture.generateMipmaps = false;
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: rt.texture },
+      },
+      vertexShader: pixelationVertex,
+      fragmentShader: pixelationFragment,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    const postScene = new THREE.Scene();
+    const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    postScene.add(quad);
+
+    return { target: rt, material: mat, quadScene: postScene, quadCamera: postCamera };
+  }, []);
+
+  useEffect(() => {
+    const width = Math.max(1, Math.floor(size.width / pixelSize));
+    const height = Math.max(1, Math.floor(size.height / pixelSize));
+    target.setSize(width, height);
+  }, [size, pixelSize, target]);
+
+  useEffect(() => {
+    return () => {
+      target.dispose();
+      material.dispose();
+      quadScene.children.forEach((child) => {
+        const mesh = child as THREE.Mesh;
+        mesh.geometry.dispose();
+      });
+    };
+  }, [target, material, quadScene]);
+
+  useFrame(() => {
+    gl.setRenderTarget(target);
+    gl.clear();
+    gl.render(scene, camera);
+
+    gl.setRenderTarget(null);
+    gl.clear();
+    gl.render(quadScene, quadCamera);
+  }, 1);
+
+  return null;
 }
 
 export default function PortfolioScene({ progressRef, activeProjectRef, onProjectHover }: SceneProps) {
   return (
     <Canvas
       shadows
-      dpr={[1, 1.8]}
-      camera={{ position: [0.35, 0.55, 6.4], fov: 42, near: 0.1, far: 40 }}
-      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+      dpr={1}
+      camera={{ position: [1.85, 2.22, 5.65], fov: 42, near: 0.1, far: 40 }}
+      gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
     >
       <Suspense fallback={null}>
         <SceneRig
@@ -761,6 +546,7 @@ export default function PortfolioScene({ progressRef, activeProjectRef, onProjec
           activeProjectRef={activeProjectRef}
           onProjectHover={onProjectHover}
         />
+        <PixelationEffect pixelSize={4} />
       </Suspense>
     </Canvas>
   );
