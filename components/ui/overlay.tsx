@@ -6,9 +6,12 @@ import { profile } from "@/lib/profile";
 type OverlayProps = {
   introComplete: boolean;
   heroVisible: boolean;
+  activeStackIdx: number;
   onExploreWorks: () => void;
   onReplayJourney: () => void;
 };
+
+const STACK_TOOLS = ["Next.js", "Notion", "Canva", "Figma", "ChatGPT", "Claude"] as const;
 
 /**
  * Splits text into word-safe inline letter spans with separate enter & exit
@@ -96,6 +99,7 @@ function RevealLetters({
 export function Overlay({
   introComplete,
   heroVisible,
+  activeStackIdx,
   onExploreWorks,
   onReplayJourney,
 }: OverlayProps) {
@@ -104,6 +108,7 @@ export function Overlay({
     : heroVisible
       ? "is-revealed"
       : "is-exiting";
+  const stackDialogueOpen = activeStackIdx >= 0;
 
   return (
     <main className="scroll-story">
@@ -114,27 +119,27 @@ export function Overlay({
             <span className="sr-only">Hi, I&apos;m Vlad!</span>
             <RevealLetters
               text="Hi, I'm "
-              baseDelayMs={60}
-              stepMs={32}
+              baseDelayMs={0}
+              stepMs={14}
               outBaseMs={0}
-              outStepMs={12}
+              outStepMs={8}
             />
             <span className="home-hero__name roll-trigger">
               <RevealLetters
                 text="Vlad"
-                baseDelayMs={316}
-                stepMs={32}
-                outBaseMs={96}
-                outStepMs={12}
+                baseDelayMs={110}
+                stepMs={14}
+                outBaseMs={60}
+                outStepMs={8}
                 rollOnHover
               />
             </span>
             <RevealLetters
               text="!"
-              baseDelayMs={444}
-              stepMs={32}
-              outBaseMs={144}
-              outStepMs={12}
+              baseDelayMs={166}
+              stepMs={14}
+              outBaseMs={90}
+              outStepMs={8}
             />
           </h1>
           <p className="home-hero__subtitle">
@@ -144,17 +149,17 @@ export function Overlay({
             <span className="home-hero__line" aria-hidden="true">
               <RevealLetters
                 text="I'm a "
-                baseDelayMs={470}
-                stepMs={18}
-                outBaseMs={80}
-                outStepMs={7}
+                baseDelayMs={110}
+                stepMs={7}
+                outBaseMs={45}
+                outStepMs={5}
               />
               <RevealLetters
                 text="Frontend Engineer"
-                baseDelayMs={580}
-                stepMs={18}
-                outBaseMs={120}
-                outStepMs={7}
+                baseDelayMs={150}
+                stepMs={7}
+                outBaseMs={75}
+                outStepMs={5}
                 className="home-hero__role"
               />
               <span className="hero-char home-hero__sep">
@@ -162,8 +167,8 @@ export function Overlay({
                   className="hero-char__inner"
                   style={
                     {
-                      "--in-delay": "900ms",
-                      "--out-delay": "240ms",
+                      "--in-delay": "275ms",
+                      "--out-delay": "155ms",
                     } as React.CSSProperties
                   }
                 >
@@ -172,20 +177,20 @@ export function Overlay({
               </span>
               <RevealLetters
                 text="Designer"
-                baseDelayMs={940}
-                stepMs={18}
-                outBaseMs={260}
-                outStepMs={7}
+                baseDelayMs={290}
+                stepMs={7}
+                outBaseMs={165}
+                outStepMs={5}
                 className="home-hero__role"
               />
             </span>
             <span className="home-hero__line" aria-hidden="true">
               <RevealLetters
                 text="based in Astana, KZ"
-                baseDelayMs={1120}
-                stepMs={18}
-                outBaseMs={160}
-                outStepMs={7}
+                baseDelayMs={235}
+                stepMs={7}
+                outBaseMs={100}
+                outStepMs={5}
                 className="home-hero__location"
               />
             </span>
@@ -206,10 +211,10 @@ export function Overlay({
               <span className="sr-only">Check out my CV</span>
               <RevealLetters
                 text="Check out my CV"
-                baseDelayMs={1480}
-                stepMs={18}
-                outBaseMs={210}
-                outStepMs={7}
+                baseDelayMs={310}
+                stepMs={7}
+                outBaseMs={130}
+                outStepMs={5}
                 rollOnHover
               />
               <span className="hero-char home-hero__cv-icon" aria-hidden="true">
@@ -217,8 +222,8 @@ export function Overlay({
                   className="hero-char__inner"
                   style={
                     {
-                      "--in-delay": "1760ms",
-                      "--out-delay": "315ms",
+                      "--in-delay": "420ms",
+                      "--out-delay": "205ms",
                     } as React.CSSProperties
                   }
                 >
@@ -236,10 +241,10 @@ export function Overlay({
               <span className="sr-only">My Works</span>
               <RevealLetters
                 text="My Works"
-                baseDelayMs={1760}
-                stepMs={18}
-                outBaseMs={260}
-                outStepMs={7}
+                baseDelayMs={370}
+                stepMs={7}
+                outBaseMs={160}
+                outStepMs={5}
                 rollOnHover
               />
               <span className="hero-char home-hero__cv-icon home-hero__works-icon" aria-hidden="true">
@@ -247,8 +252,8 @@ export function Overlay({
                   className="hero-char__inner"
                   style={
                     {
-                      "--in-delay": "1910ms",
-                      "--out-delay": "330ms",
+                      "--in-delay": "440ms",
+                      "--out-delay": "215ms",
                     } as React.CSSProperties
                   }
                 >
@@ -263,7 +268,15 @@ export function Overlay({
       {/* Home scroll anchor */}
       <section id="home" className="story-section story-section--home" data-section="home" />
 
-      {/* Launch + Empty Chapter 01: Projects */}
+      {/* Dedicated silent launch runway so the bear finishes jumping & blasting off before Projects appears */}
+      <section
+        id="launch"
+        className="story-section story-section--launch"
+        data-section="launch"
+        aria-hidden
+      />
+
+      {/* Empty Chapter 01: Projects */}
       <section
         id="works"
         className="story-section story-section--chapter"
@@ -278,22 +291,39 @@ export function Overlay({
         </div>
       </section>
 
-      {/* Empty Chapter 02: Stack */}
+      {/* Silent runway for 3D Stack Icons fly-through (driven by bottom game dialogue) */}
       <section
         id="stack"
         className="story-section story-section--chapter"
         data-section="stack"
-        aria-labelledby="chapter-stack"
-      >
-        <div className="flight-chapter flight-chapter--right">
-          <span className="flight-chapter__index">02</span>
-          <h2 id="chapter-stack" className="flight-chapter__title">
-            Stack
-          </h2>
-        </div>
-      </section>
+        aria-label="Tools and stack"
+      />
 
-      {/* Empty Chapter 03: Work Experience */}
+      {/* Plain game-subtitle line revealed at the bottom during the 3D Stack icon fly-through */}
+      <div
+        className={`game-dialogue ${stackDialogueOpen ? "is-visible" : ""}`}
+        aria-hidden={!stackDialogueOpen}
+        aria-live="polite"
+      >
+        <p className="game-dialogue__text">
+          <span className="game-dialogue__lead">I use </span>
+          {STACK_TOOLS.map((tool, idx) => {
+            const isActive = idx === activeStackIdx;
+            const isLast = idx === STACK_TOOLS.length - 1;
+            const isSecondLast = idx === STACK_TOOLS.length - 2;
+            return (
+              <span key={tool}>
+                <span className={`game-dialogue__tool ${isActive ? "is-active" : ""}`}>
+                  {tool}
+                </span>
+                {isLast ? "." : isSecondLast ? ", and " : ", "}
+              </span>
+            );
+          })}
+        </p>
+      </div>
+
+      {/* Empty Chapter 02: Work Experience */}
       <section
         id="experience"
         className="story-section story-section--chapter"
@@ -301,7 +331,7 @@ export function Overlay({
         aria-labelledby="chapter-experience"
       >
         <div className="flight-chapter flight-chapter--left">
-          <span className="flight-chapter__index">03</span>
+          <span className="flight-chapter__index">02</span>
           <h2 id="chapter-experience" className="flight-chapter__title">
             Work Experience
           </h2>
@@ -317,7 +347,7 @@ export function Overlay({
       >
         <div className="final-contact">
           <div className="final-contact__panel">
-            <span className="flight-chapter__index">04 · Contact</span>
+            <span className="flight-chapter__index">03 · Contact</span>
             <h2 id="contact-title" className="final-contact__title">
               Let&apos;s build something memorable.
             </h2>

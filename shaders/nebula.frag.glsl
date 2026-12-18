@@ -3,8 +3,11 @@ precision highp float;
 uniform float uTime;
 uniform vec2 uResolution;
 uniform vec2 uPointer;
+uniform vec2 uPointerVel;
 uniform float uPixelSize;
-uniform float uWarmth;
+uniform float uScroll;
+uniform float uFlightDrift;
+uniform vec4 uWaves[4];
 varying vec2 vUv;
 
 float hash(vec2 p) {
@@ -28,7 +31,7 @@ float fbm(vec2 p) {
   float amplitude = 0.5;
   for (int i = 0; i < 4; i++) {
     value += amplitude * noise(p);
-    p = p * 2.03 + vec2(1.7, 9.2);
+    p = p * 2.02 + vec2(1.7, 9.2);
     amplitude *= 0.5;
   }
   return value;
@@ -46,7 +49,6 @@ float bayer8(vec2 a) {
   return bayer4(0.5 * a) * 0.25 + bayer2(a);
 }
 
-// Convert authored sRGB palette stops into linear space once.
 vec3 srgbToLinear(vec3 c) {
   return pow(max(c, vec3(0.0)), vec3(2.2));
 }
@@ -56,77 +58,122 @@ void main() {
   vec2 screenUv = gl_FragCoord.xy / res;
   float aspect = res.x / res.y;
 
-  // Aspect-corrected coordinates so glows and gradients stay balanced on every screen.
   vec2 aspectUv = vec2((screenUv.x - 0.5) * aspect, screenUv.y - 0.5);
   vec2 pointerAspect = vec2((uPointer.x - 0.5) * aspect, uPointer.y - 0.5);
+  vec2 toCursor = aspectUv - pointerAspect;
+  float cursorDist = length(toCursor);
 
-  float t = uTime * 0.045;
+  float t = uTime * 0.22;
 
-  // Subtle cursor-driven drift + domain-warped deep-space nebula clouds.
-  vec2 warpOffset = (uPointer - 0.5) * 0.16;
-  vec2 cloudCoord = aspectUv * 2.1 + warpOffset;
-  float warpA = fbm(cloudCoord + vec2(t * 0.4, -t * 0.22));
-  float warpB = fbm(cloudCoord * 1.55 + vec2(warpA * 1.25, -warpA * 0.85) - vec2(t * 0.25, t * 0.16));
+  // Whole-screen continuously drifting cosmic nebula clouds (zero UV distortion under cursor)
+  vec2 flightPan = vec2(uFlightDrift * 0.25 + uScroll * 1.35, -uScroll * 0.26);
+  vec2 cloudCoord = aspectUv * 1.85 + flightPan;
 
-  // Subtle diagonal deep-space gradient (mostly dark void with soft upper-right nebula drift).
-  float diagGrad = clamp(screenUv.y * 0.58 + screenUv.x * 0.42, 0.0, 1.0);
+  // Two counter-drifting domain-warped FBM layers flowing across the ENTIRE viewport
+  float warpA = fbm(cloudCoord + vec2(t * 0.45, -t * 0.28));
+  float warpB = fbm(cloudCoord * 1.35 + vec2(warpA * 1.6 - t * 0.35, -warpA * 1.1 + t * 0.24));
+  float warpC = fbm(cloudCoord * 2.1 + vec2(-t * 0.28, t * 0.32));
 
-  // Faint cool lunar rim halo behind the bottom-left moon & bear.
-  vec2 moonAnchor = vec2((0.23 - 0.5) * aspect, 0.36 - 0.5);
-  float moonHalo = exp(-dot(aspectUv - moonAnchor, aspectUv - moonAnchor) * 4.2) * 0.22;
+  // Two broad wandering nebula swells drifting smoothly all across the screen
+  vec2 wanderA = vec2(sin(t * 0.42) * 0.65 * aspect, cos(t * 0.31) * 0.42);
+  vec2 wanderB = vec2(cos(t * 0.36 + 2.1) * 0.6 * aspect, sin(t * 0.44 + 1.3) * 0.4);
+  float driftSwellA = exp(-dot(aspectUv - wanderA, aspectUv - wanderA) * 1.6) * 0.28;
+  float driftSwellB = exp(-dot(aspectUv - wanderB, aspectUv - wanderB) * 1.8) * 0.24;
 
-  // Distant moody nebula pocket in the upper-right cosmos.
-  vec2 nebulaAnchor = vec2((0.76 - 0.5) * aspect, 0.74 - 0.5);
-  float nebulaBloom = exp(-dot(aspectUv - nebulaAnchor, aspectUv - nebulaAnchor) * 2.4) * 0.34;
+  // Small, whisper-subtle cursor dither lift (~1 step softly grazing nearby Bayer dots)
+  float pointerHint = exp(-cursorDist * cursorDist * 28.0) * 0.085;
 
-  // Cursor-responsive dark-nebula glow that gently awakens nearby Bayer dither bands.
-  float pointerDistSq = dot(aspectUv - pointerAspect, aspectUv - pointerAspect);
-  float pointerGlow = exp(-pointerDistSq * 6.5) * 0.28;
+  // Subtle expanding click dither ring (up to 4 simultaneous waves)
+  float waveField = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 w = uWaves[i];
+    if (w.w > 0.001) {
+      vec2 waveAspect = vec2((w.x - 0.5) * aspect, w.y - 0.5);
+      float dist = length(aspectUv - waveAspect);
+      float tWave = clamp(w.z, 0.0, 1.0);
 
-  // Keep overall scalar field low so outer space stays deep, dark, and starry.
+      float radius = 0.02 + pow(tWave, 0.78) * 0.58;
+      float delta = dist - radius;
+      float ringWidth = mix(0.036, 0.075, tWave);
+
+      float fadeIn = smoothstep(0.0, 0.06, tWave);
+      float fadeOut = pow(1.0 - tWave, 1.6);
+      float ring = exp(-(delta * delta) / (ringWidth * ringWidth));
+
+      waveField += ring * 0.105 * fadeIn * fadeOut * w.w;
+    }
+  }
+
+  // Full-screen moving dither field
   float field =
-    diagGrad * 0.18 +
-    smoothstep(0.28, 0.85, warpB) * 0.34 +
-    moonHalo +
-    nebulaBloom * (0.5 + warpA * 0.65) +
-    pointerGlow;
+    smoothstep(0.14, 0.88, warpB) * 0.56 +
+    smoothstep(0.22, 0.84, warpC) * 0.18 +
+    driftSwellA +
+    driftSwellB +
+    pointerHint +
+    waveField;
 
-  // Deep space edge vignette.
-  float vignette = smoothstep(1.32, 0.18, length(aspectUv * vec2(0.84, 1.08)));
-  field *= mix(0.45, 1.0, vignette);
+  // Very gentle edge soften so dithered clouds still flow cleanly into every corner
+  float vignette = smoothstep(1.85, 0.25, length(aspectUv * vec2(0.75, 0.95)));
+  field *= mix(0.76, 1.0, vignette);
 
-  // Lock 8x8 Bayer dither strictly to the active pixelation grid.
+  // Pixel-grid-locked 8x8 Bayer ordered dithering
   float cellSize = max(3.0, uPixelSize);
   vec2 ditherCoord = floor(gl_FragCoord.xy / cellSize);
   float dither = bayer8(ditherCoord) - 0.5;
 
-  float steps = 6.0;
-  float dithered = clamp(field + dither * (0.95 / steps), 0.0, 1.0);
+  float steps = 8.0;
+  float dithered = clamp(field + dither * (0.96 / steps), 0.0, 1.0);
   float band = floor(dithered * steps) / (steps - 1.0);
 
-  // Subtle hue variation between deep cosmic navy-indigo and dark nebula plum.
-  float hueShift = clamp(warpA * 0.65 + pointerGlow * 1.1 + screenUv.x * 0.2, 0.0, 1.0);
+  // Multi-axis hue blending across the same cosmic indigo/violet/plum/iris palette
+  float pWorks = smoothstep(0.16, 0.38, uScroll) * (1.0 - smoothstep(0.45, 0.62, uScroll));
+  float pStack = smoothstep(0.44, 0.60, uScroll) * (1.0 - smoothstep(0.68, 0.82, uScroll));
+  float pContact = smoothstep(0.80, 0.96, uScroll);
 
-  vec3 c0 = srgbToLinear(vec3(0.018, 0.011, 0.038)); // #05030a deep void black-violet
-  vec3 c1 = srgbToLinear(vec3(0.038, 0.024, 0.085)); // #0a0616 dark space navy
-  vec3 c2 = srgbToLinear(vec3(0.068, 0.042, 0.148)); // #110b26 midnight indigo
-  vec3 c3 = srgbToLinear(mix(vec3(0.088, 0.072, 0.220), vec3(0.125, 0.058, 0.225), hueShift)); // deep indigo / dark violet
-  vec3 c4 = srgbToLinear(mix(vec3(0.135, 0.115, 0.315), vec3(0.195, 0.088, 0.310), hueShift)); // cosmic nebula glow
-  vec3 c5 = srgbToLinear(mix(vec3(0.205, 0.180, 0.425), vec3(0.290, 0.135, 0.420), hueShift)); // subtle dither peak
+  float hueWarm = clamp(warpA * 0.72 + pointerHint * 1.2 + screenUv.x * 0.2, 0.0, 1.0);
+  float hueIris = clamp(warpC * 0.85 + screenUv.y * 0.25, 0.0, 1.0);
 
-  // Gentle warm dusk shift when arriving at the Cozy 3D Home (Scene 5-6).
-  if (uWarmth > 0.001) {
-    vec3 warmDusk = srgbToLinear(vec3(0.22, 0.12, 0.19));
-    c3 = mix(c3, warmDusk * 0.75, uWarmth * 0.35);
-    c4 = mix(c4, warmDusk, uWarmth * 0.4);
-  }
+  // 8-stop rich deep-space palette (obsidian -> navy -> royal indigo -> plum -> iris -> orchid -> amethyst)
+  vec3 c0 = srgbToLinear(vec3(0.016, 0.010, 0.034)); // #040309 deep cosmic void
+  vec3 c1 = srgbToLinear(vec3(0.032, 0.022, 0.074)); // #080613 abyssal blue-black
+  vec3 c2 = srgbToLinear(mix(vec3(0.048, 0.038, 0.125), vec3(0.068, 0.034, 0.122), hueWarm)); // ultramarine / dark plum
+  vec3 c3 = srgbToLinear(mix(vec3(0.072, 0.056, 0.185), vec3(0.105, 0.048, 0.180), hueWarm)); // midnight indigo / twilight violet
+  vec3 c4 = srgbToLinear(
+    mix(
+      mix(vec3(0.095, 0.088, 0.255), vec3(0.145, 0.064, 0.240), hueWarm),
+      vec3(0.110, 0.078, 0.275),
+      hueIris * 0.45
+    )
+  ); // sapphire / royal amethyst / deep iris
+  vec3 c5 = srgbToLinear(
+    mix(
+      mix(vec3(0.130, 0.128, 0.325), vec3(0.205, 0.088, 0.305), hueWarm),
+      vec3(0.165, 0.105, 0.345),
+      hueIris * 0.5
+    )
+  ); // twilight periwinkle / berry-plum / dusty iris
+  vec3 c6 = srgbToLinear(
+    mix(vec3(0.175, 0.168, 0.400), vec3(0.275, 0.122, 0.385), hueWarm)
+  ); // soft cosmic lavender / muted orchid
+  vec3 c7 = srgbToLinear(
+    mix(vec3(0.235, 0.225, 0.485), vec3(0.345, 0.165, 0.460), hueWarm)
+  ); // rare subtle nebula peak
+
+  // Subtle chapter palette shifts during rocket flight
+  c4 = mix(c4, srgbToLinear(vec3(0.088, 0.135, 0.295)), pWorks * 0.45);
+  c5 = mix(c5, srgbToLinear(vec3(0.115, 0.175, 0.315)), pStack * 0.48);
+  c5 = mix(c5, srgbToLinear(vec3(0.225, 0.108, 0.245)), pContact * 0.45);
+  c6 = mix(c6, srgbToLinear(vec3(0.295, 0.145, 0.310)), pContact * 0.4);
 
   vec3 color = c0;
-  color = mix(color, c1, step(0.18, band));
-  color = mix(color, c2, step(0.38, band));
-  color = mix(color, c3, step(0.58, band));
-  color = mix(color, c4, step(0.78, band));
-  color = mix(color, c5, step(0.94, band));
+  color = mix(color, c1, step(0.13, band));
+  color = mix(color, c2, step(0.27, band));
+  color = mix(color, c3, step(0.41, band));
+  color = mix(color, c4, step(0.55, band));
+  color = mix(color, c5, step(0.69, band));
+  color = mix(color, c6, step(0.83, band));
+  color = mix(color, c7, step(0.95, band));
 
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>

@@ -888,12 +888,12 @@ export function Bear({
     const p = progressRef.current;
 
     if (mode === "sit") {
-      // Preserved Home vibin' sit -> playful leap crouch & jump onto the rocket (0.04 -> 0.16)
-      const crouch = smoothstep(0.04, 0.085, p) * (1 - smoothstep(0.085, 0.13, p));
-      const airborne = smoothstep(0.075, 0.13, p) * (1 - smoothstep(0.14, 0.18, p));
-      const riding = smoothstep(0.14, 0.185, p);
-      // Reduce seated bounce once launching, then return to a chill head-nod vibe when cruising / stopped
-      const vibe = 1 - smoothstep(0.05, 0.12, p) + smoothstep(0.18, 0.24, p) * 0.85;
+      // Preserved Home vibin' sit -> unhurried crouch & graceful jump onto the rocket (0.085 -> 0.27)
+      const crouch = smoothstep(0.085, 0.14, p) * (1 - smoothstep(0.14, 0.19, p));
+      const airborne = smoothstep(0.13, 0.2, p) * (1 - smoothstep(0.22, 0.275, p));
+      const riding = smoothstep(0.21, 0.275, p);
+      // Reduce seated bounce during jump, then return to a chill head-nod vibe when cruising / stopped
+      const vibe = 1 - smoothstep(0.09, 0.17, p) + smoothstep(0.26, 0.33, p) * 0.85;
       const bpm = 94;
       const hit = beatHit(t, bpm);
       const hitLag = beatHit(Math.max(0, t - 0.055), bpm);
@@ -904,47 +904,54 @@ export function Bear({
       if (group.current) {
         const beatBounce = hit * 0.018 * vibe * (1 - airborne);
         group.current.position.y = beatBounce - crouch * 0.09 + airborne * 0.06;
-        // Lean forward aerodynamically while riding the rocket (and relax slightly at final stop)
-        const finalRelax = smoothstep(0.86, 0.96, p);
-        group.current.rotation.x = lerp(0, lerp(0.18, 0.04, finalRelax), riding);
+        // Lean slightly forward onto the handlebars while riding the rocket
+        group.current.rotation.x = lerp(0, 0.14, riding);
         group.current.position.z = 0;
       }
 
       if (torso.current) {
         const grooveNod = hitLag * 0.055 * vibe;
         const grooveSway = halfBeatWave * 0.042 * vibe;
-        torso.current.rotation.x = lerp(-0.06, 0.1, riding) + crouch * 0.22 + grooveNod;
-        torso.current.rotation.z = grooveSway;
+        torso.current.rotation.x = lerp(-0.06, 0.08, riding) + crouch * 0.22 + grooveNod * (1 - riding * 0.65);
+        torso.current.rotation.z = grooveSway * (1 - riding * 0.5);
       }
 
       if (head.current) {
         head.current.rotation.x =
-          0.03 + hit * 0.155 * vibe + Math.sin(t * 1.4) * 0.02 - riding * 0.08;
+          0.03 + hit * 0.155 * vibe + Math.sin(t * 1.4) * 0.02 - riding * 0.1;
         head.current.rotation.y = barWave * 0.11 * vibe + Math.sin(t * 0.55) * 0.04;
         head.current.rotation.z = -0.02 + halfBeatWave * 0.075 * vibe;
       }
 
       const oddBeatTap = Math.max(0, halfBeatWave) * hit * 0.09 * vibe;
       const evenBeatTap = Math.max(0, -halfBeatWave) * hit * 0.09 * vibe;
-      // Legs straddle the rocket fuselage snugly when riding
+      // Legs straddle the rocket fuselage snugly onto the side foot-pegs when riding
       if (leftLegYaw.current) {
-        leftLegYaw.current.rotation.y = lerp(-0.56, -0.72, riding);
+        leftLegYaw.current.rotation.y = lerp(-0.56, -0.78, riding);
       }
       if (rightLegYaw.current) {
-        rightLegYaw.current.rotation.y = lerp(0.56, 0.72, riding);
+        rightLegYaw.current.rotation.y = lerp(0.56, 0.78, riding);
       }
       if (leftLeg.current) {
-        leftLeg.current.rotation.x = lerp(-1.42 + oddBeatTap, -0.68 + airborne * 0.35, riding + airborne * 0.5);
+        leftLeg.current.rotation.x = lerp(-1.42 + oddBeatTap, -0.62 + airborne * 0.35, riding + airborne * 0.5);
       }
       if (rightLeg.current) {
-        rightLeg.current.rotation.x = lerp(-1.42 + evenBeatTap, -0.68 - airborne * 0.25, riding + airborne * 0.5);
+        rightLeg.current.rotation.x = lerp(-1.42 + evenBeatTap, -0.62 - airborne * 0.25, riding + airborne * 0.5);
       }
-      // Arms reach slightly forward to hold onto the rocket while flying
+      // Arms reach cleanly forward and outward to grip the rocket's handlebar grips (x=0.647, y=0.661, z=±0.264)
       if (leftArm.current) {
-        leftArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, -0.22 - airborne * 0.4, riding + airborne * 0.5);
+        leftArm.current.rotation.set(
+          lerp(hitLag * 0.065 * vibe, -0.34, riding) - airborne * 0.3,
+          lerp(0, -0.24, riding),
+          lerp(0, -0.16, riding),
+        );
       }
       if (rightArm.current) {
-        rightArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, -0.22 - airborne * 0.4, riding + airborne * 0.5);
+        rightArm.current.rotation.set(
+          lerp(hitLag * 0.065 * vibe, -0.34, riding) - airborne * 0.3,
+          lerp(0, 0.24, riding),
+          lerp(0, 0.16, riding),
+        );
       }
       return;
     }

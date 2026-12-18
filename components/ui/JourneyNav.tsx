@@ -92,7 +92,7 @@ export function JourneyNav({ stage, visible, onJumpToProgress }: JourneyNavProps
               <button
                 type="button"
                 className={`nav-item roll-trigger ${isWorksActive ? "is-active" : ""}`}
-                onClick={() => onJumpToProgress(0.28)}
+                onClick={() => onJumpToProgress(0.44)}
               >
                 <span className="nav-item__num">2</span>
                 <RollText text="Works" />

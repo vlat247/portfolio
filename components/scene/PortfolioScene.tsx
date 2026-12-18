@@ -11,6 +11,7 @@ import starsVertex from "@/shaders/stars.vert.glsl";
 import starsFragment from "@/shaders/stars.frag.glsl";
 import { Bear } from "./Bear";
 import { Rocket } from "./Rocket";
+import { StackIcons } from "./StackIcons";
 
 type SceneProps = {
   progressRef: React.MutableRefObject<number>;
@@ -187,7 +188,13 @@ function createMoonGeometry() {
   return geo;
 }
 
-function Moon({ introRef }: { introRef: React.MutableRefObject<IntroState> }) {
+function Moon({
+  introRef,
+  progressRef,
+}: {
+  introRef: React.MutableRefObject<IntroState>;
+  progressRef: React.MutableRefObject<number>;
+}) {
   const moonGeo = useMemo(() => createMoonGeometry(), []);
   const meshRef = useRef<THREE.Mesh>(null);
   const matRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -197,11 +204,16 @@ function Moon({ introRef }: { introRef: React.MutableRefObject<IntroState> }) {
   }, [moonGeo]);
 
   useFrame(() => {
-    const rev = introRef.current.moonReveal;
+    const p = clamp01(progressRef.current);
+    // Disappear cleanly right as the bear lifts off the moon (p = 0.13 -> 0.215)
+    const departFade = 1 - smoothstep(0.13, 0.215, p);
+    const rev = introRef.current.moonReveal * departFade;
+
     if (meshRef.current) {
       meshRef.current.visible = rev > 0.004;
-      const s = lerp(0.86, 1.0, rev);
-      meshRef.current.scale.setScalar(s);
+      const introScale = lerp(0.86, 1.0, introRef.current.moonReveal);
+      const departScale = lerp(0.72, 1.0, departFade);
+      meshRef.current.scale.setScalar(introScale * departScale);
     }
     if (matRef.current) {
       const transparent = rev < 0.995;
@@ -229,30 +241,116 @@ function Moon({ introRef }: { introRef: React.MutableRefObject<IntroState> }) {
   );
 }
 
+const NEBULA_WAVE_COUNT = 4;
+const NEBULA_WAVE_DURATION = 1.15;
+
+type NebulaWaveSlot = {
+  x: number;
+  y: number;
+  age: number;
+  active: boolean;
+};
+
 function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }) {
-  const { size, pointer } = useThree();
+  const { gl, size, pointer } = useThree();
   const material = useRef<THREE.ShaderMaterial>(null);
-  const smoothPointer = useRef(new THREE.Vector2(0.62, 0.62));
+  const smoothPointer = useRef(new THREE.Vector2(0.5, 0.5));
+  const smoothVel = useRef(new THREE.Vector2(0, 0));
+  const flightDrift = useRef(0);
+  const reducedMotion = useReducedMotion();
+  const nextWaveSlot = useRef(0);
+  const wavesRef = useRef<NebulaWaveSlot[]>(
+    Array.from({ length: NEBULA_WAVE_COUNT }, () => ({
+      x: 0.5,
+      y: 0.5,
+      age: NEBULA_WAVE_DURATION,
+      active: false,
+    })),
+  );
+
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
       uResolution: { value: new THREE.Vector2(1440, 900) },
-      uPointer: { value: new THREE.Vector2(0.62, 0.62) },
+      uPointer: { value: new THREE.Vector2(0.5, 0.5) },
+      uPointerVel: { value: new THREE.Vector2(0, 0) },
       uPixelSize: { value: BEAR_PIXEL_SIZE },
-      uWarmth: { value: 0.0 },
+      uScroll: { value: 0.0 },
+      uFlightDrift: { value: 0.0 },
+      uWaves: {
+        value: Array.from(
+          { length: NEBULA_WAVE_COUNT },
+          () => new THREE.Vector4(0.5, 0.5, 1.0, 0.0),
+        ),
+      },
     }),
     [],
   );
 
-  useFrame((state) => {
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 || reducedMotion.current) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("a, button, input, textarea, [role='button']")) return;
+
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const u = (e.clientX - rect.left) / rect.width;
+      const v = 1 - (e.clientY - rect.top) / rect.height;
+      if (u < 0 || u > 1 || v < 0 || v > 1) return;
+
+      const slot = wavesRef.current[nextWaveSlot.current];
+      slot.x = u;
+      slot.y = v;
+      slot.age = 0;
+      slot.active = true;
+      nextWaveSlot.current = (nextWaveSlot.current + 1) % NEBULA_WAVE_COUNT;
+    };
+
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [gl, reducedMotion]);
+
+  useFrame((state, delta) => {
     const mat = material.current;
     if (!mat) return;
 
+    const dt = Math.min(0.05, delta);
     const p = clamp01(progressRef.current);
     const targetX = clamp01(pointer.x * 0.5 + 0.5);
     const targetY = clamp01(pointer.y * 0.5 + 0.5);
-    smoothPointer.current.x = lerp(smoothPointer.current.x, targetX, 0.06);
-    smoothPointer.current.y = lerp(smoothPointer.current.y, targetY, 0.06);
+
+    const dx = targetX - smoothPointer.current.x;
+    const dy = targetY - smoothPointer.current.y;
+    smoothPointer.current.x += dx * 0.14;
+    smoothPointer.current.y += dy * 0.14;
+
+    // Smooth directional velocity wake that decays cleanly to 0 when cursor rests
+    smoothVel.current.x = lerp(smoothVel.current.x, dx * 6.5, 0.12);
+    smoothVel.current.y = lerp(smoothVel.current.y, dy * 6.5, 0.12);
+
+    // Continuous gentle nebula drift backward while flying & hovering at Contact
+    const inFlight = smoothstep(0.14, 0.28, p);
+    const atContact = smoothstep(0.84, 0.96, p);
+    flightDrift.current += dt * lerp(0.06, lerp(1.15, 0.45, atContact), inFlight);
+
+    // Advance active click dither waves
+    const waveUniforms = mat.uniforms.uWaves.value as THREE.Vector4[];
+    for (let i = 0; i < NEBULA_WAVE_COUNT; i++) {
+      const slot = wavesRef.current[i];
+      if (slot.active) {
+        slot.age += dt;
+        if (slot.age >= NEBULA_WAVE_DURATION) {
+          slot.active = false;
+          waveUniforms[i].set(slot.x, slot.y, 1.0, 0.0);
+        } else {
+          waveUniforms[i].set(slot.x, slot.y, slot.age / NEBULA_WAVE_DURATION, 1.0);
+        }
+      } else {
+        waveUniforms[i].w = 0.0;
+      }
+    }
 
     mat.uniforms.uTime.value = state.clock.elapsedTime;
     mat.uniforms.uResolution.value.set(
@@ -260,8 +358,10 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
       Math.max(1, Math.floor(size.height)),
     );
     mat.uniforms.uPointer.value.copy(smoothPointer.current);
+    mat.uniforms.uPointerVel.value.copy(smoothVel.current);
     mat.uniforms.uPixelSize.value = BEAR_PIXEL_SIZE;
-    mat.uniforms.uWarmth.value = smoothstep(0.84, 0.98, p) * 0.55;
+    mat.uniforms.uScroll.value = p;
+    mat.uniforms.uFlightDrift.value = flightDrift.current;
   });
 
   return (
@@ -383,12 +483,11 @@ function Stars({
 }
 
 /**
- * High-speed 3D streaming warp stars flying rapidly backward (-X) past the rocket
- * during cosmic flight AND continuing to stream backward while the rocket hovers
- * calmly on the final Contact screen!
+ * 3-layer parallax 3D warp starfield (far, mid, near) flying backward (-X) past the rocket
+ * during cosmic flight AND continuing gently backward while hovering on the final Contact screen.
  */
 function WarpStars({
-  count = 150,
+  count = 135,
   progressRef,
   scrollSpeedRef,
 }: {
@@ -401,15 +500,46 @@ function WarpStars({
 
   const stars = useMemo(() => {
     const rand = seededRandom(772479);
-    return Array.from({ length: count }, () => ({
-      initX: (rand() - 0.5) * 28,
-      y: (rand() - 0.5) * 12 + 1.1,
-      z: -1.5 - rand() * 11,
-      speed: 0.75 + rand() * 1.15,
-      thickness: 0.022 + rand() * 0.024,
-      baseLen: 0.25 + rand() * 0.55,
-      color: rand() > 0.72 ? "#c4b5fd" : rand() > 0.35 ? "#dbeafe" : "#fff7dc",
-    }));
+    return Array.from({ length: count }, (_, i) => {
+      // 3 distinct parallax depth layers: 55% far, 32% mid, 13% near
+      const ratio = i / count;
+      const layer = ratio < 0.55 ? 0 : ratio < 0.87 ? 1 : 2;
+
+      if (layer === 0) {
+        // Far deep-space layer: slow, short, subtle muted indigo-lavender
+        return {
+          initX: (rand() - 0.5) * 32,
+          y: (rand() - 0.5) * 14 + 1.1,
+          z: -10.5 - rand() * 5.0,
+          speed: 0.34 + rand() * 0.16,
+          thickness: 0.018 + rand() * 0.01,
+          baseLen: 0.16 + rand() * 0.16,
+          color: rand() > 0.5 ? "#5a6394" : "#6b6296",
+        };
+      }
+      if (layer === 1) {
+        // Mid cosmic layer: medium speed & length, soft cool periwinkle
+        return {
+          initX: (rand() - 0.5) * 30,
+          y: (rand() - 0.5) * 12.5 + 1.1,
+          z: -5.5 - rand() * 5.0,
+          speed: 0.72 + rand() * 0.28,
+          thickness: 0.02 + rand() * 0.012,
+          baseLen: 0.28 + rand() * 0.26,
+          color: rand() > 0.6 ? "#918bc2" : rand() > 0.3 ? "#8b9ec9" : "#b2b8d6",
+        };
+      }
+      // Near foreground layer: sparse, fast streaks for exhilarating parallax depth
+      return {
+        initX: (rand() - 0.5) * 28,
+        y: (rand() - 0.5) * 10.5 + 1.1,
+        z: -1.8 - rand() * 3.5,
+        speed: 1.35 + rand() * 0.45,
+        thickness: 0.022 + rand() * 0.012,
+        baseLen: 0.48 + rand() * 0.4,
+        color: rand() > 0.65 ? "#cec3eb" : rand() > 0.3 ? "#c2d2f0" : "#e3dcc8",
+      };
+    });
   }, [count]);
 
   const xPositionsRef = useRef<Float32Array>(new Float32Array(count));
@@ -435,26 +565,25 @@ function WarpStars({
     const dt = Math.min(0.05, delta);
     const p = clamp01(progressRef.current);
 
-    // Appear once the rocket launches; stay streaming backward even on the final Contact screen!
-    const visibility = smoothstep(0.09, 0.21, p);
+    // Appear smoothly once the rocket launches; stay streaming backward on the final Contact screen
+    const visibility = smoothstep(0.16, 0.29, p);
     mesh.visible = visibility > 0.01;
     if (!mesh.visible) return;
 
-    // Blazing warp during flight; steady endless streaming backward when stopped on the final screen
     const atFinalStop = smoothstep(0.84, 0.96, p);
-    const baseSpeed = lerp(19.5, 11.5, atFinalStop) + scrollSpeedRef.current * 24.0;
-    const stretchFactor = lerp(1.35, 0.72, atFinalStop) + scrollSpeedRef.current * 1.8;
+    const baseSpeed = lerp(17.5, 9.5, atFinalStop) + scrollSpeedRef.current * 22.0;
+    const stretchFactor = lerp(1.18, 0.64, atFinalStop) + scrollSpeedRef.current * 1.45;
     const xs = xPositionsRef.current;
 
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
       let nextX = xs[i] - dt * baseSpeed * s.speed;
-      if (nextX < -14) {
-        nextX += 28;
+      if (nextX < -16) {
+        nextX += 32;
       }
       xs[i] = nextX;
       dummy.position.set(nextX, s.y, s.z);
-      const len = Math.max(0.06, s.baseLen * stretchFactor * visibility);
+      const len = Math.max(0.05, s.baseLen * stretchFactor * visibility);
       const th = s.thickness * visibility;
       dummy.scale.set(len, th, th);
       dummy.updateMatrix();
@@ -466,8 +595,220 @@ function WarpStars({
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, count]} frustumCulled={false}>
       <boxGeometry args={[1, 1, 1]} />
-      <meshBasicMaterial color="#ffffff" toneMapped={false} />
+      <meshBasicMaterial color="#ffffff" transparent opacity={0.55} depthWrite={false} />
     </instancedMesh>
+  );
+}
+
+const SHOOTING_STAR_COUNT = 2;
+
+const SHOOTING_STAR_VERT = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SHOOTING_STAR_FRAG = `
+  precision highp float;
+  uniform float uOpacity;
+  uniform vec3 uColor;
+  varying vec2 vUv;
+
+  void main() {
+    // vUv.x: 0.0 = tail tip, 1.0 = leading meteor head
+    float along = clamp(vUv.x, 0.0, 1.0);
+    float across = abs(vUv.y - 0.5) * 2.0;
+
+    // Taper width smoothly from bright head down to needle-thin tail
+    float width = mix(0.14, 0.92, pow(along, 0.75));
+    float core = smoothstep(width, 0.0, across);
+
+    // Luminous head flare + graceful exponential tail decay
+    float tail = pow(along, 2.35) * smoothstep(1.0, 0.9, along);
+    float head = exp(-pow((1.0 - along) * 11.0, 2.0)) * smoothstep(0.95, 0.0, across);
+
+    float alpha = (tail * core * 0.85 + head * 1.15) * uOpacity;
+    vec3 col = mix(uColor, vec3(1.0, 0.98, 0.95), clamp(head * 0.85 + pow(along, 4.0) * 0.35, 0.0, 1.0));
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+type ShootingStarSlot = {
+  active: boolean;
+  cooldown: number;
+  age: number;
+  duration: number;
+  startX: number;
+  startY: number;
+  z: number;
+  dx: number;
+  dy: number;
+  length: number;
+  thickness: number;
+  color: THREE.Color;
+};
+
+/** Occasional dreamy falling stars streaking diagonally across the deep cosmic background. */
+function ShootingStars({
+  introRef,
+}: {
+  introRef: React.MutableRefObject<IntroState>;
+}) {
+  const { camera } = useThree();
+  const reduced = useReducedMotion();
+  const meshRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const rngRef = useRef(seededRandom(9137));
+
+  const slotsRef = useRef<ShootingStarSlot[]>([
+    {
+      active: false,
+      cooldown: 2.4,
+      age: 0,
+      duration: 0.9,
+      startX: 0,
+      startY: 0,
+      z: -11,
+      dx: -7,
+      dy: -3.5,
+      length: 2.2,
+      thickness: 0.11,
+      color: new THREE.Color("#e8ddff"),
+    },
+    {
+      active: false,
+      cooldown: 7.2,
+      age: 0,
+      duration: 0.85,
+      startX: 0,
+      startY: 0,
+      z: -12.5,
+      dx: -6.5,
+      dy: -3.2,
+      length: 1.9,
+      thickness: 0.095,
+      color: new THREE.Color("#d5e3ff"),
+    },
+  ]);
+
+  const assets = useMemo(() => {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mats = Array.from({ length: SHOOTING_STAR_COUNT }, () => {
+      return new THREE.ShaderMaterial({
+        vertexShader: SHOOTING_STAR_VERT,
+        fragmentShader: SHOOTING_STAR_FRAG,
+        uniforms: {
+          uOpacity: { value: 0 },
+          uColor: { value: new THREE.Color("#e8ddff") },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+    });
+    return { geo, mats };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      assets.geo.dispose();
+      for (const m of assets.mats) m.dispose();
+    };
+  }, [assets]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(0.05, delta);
+    const ready = introRef.current.settle > 0.92 && !reduced.current;
+    const slots = slotsRef.current;
+    const rand = rngRef.current;
+
+    for (let i = 0; i < SHOOTING_STAR_COUNT; i++) {
+      const slot = slots[i];
+      const mesh = meshRefs.current[i];
+      if (!mesh) continue;
+
+      if (!ready) {
+        mesh.visible = false;
+        continue;
+      }
+
+      if (!slot.active) {
+        mesh.visible = false;
+        slot.cooldown -= dt;
+        if (slot.cooldown <= 0) {
+          // Spawn a graceful diagonal shooting star across the upper/mid sky
+          const angle = -(0.36 + rand() * 0.28); // -21 deg to -37 deg (down-left)
+          const travel = 5.8 + rand() * 4.4;
+          slot.active = true;
+          slot.age = 0;
+          slot.duration = 0.68 + rand() * 0.48;
+          slot.z = -10.5 - rand() * 3.6;
+          slot.startX = camera.position.x + lerp(-1.2, 6.8, rand());
+          slot.startY = camera.position.y + lerp(1.4, 4.9, rand());
+          slot.dx = -Math.cos(angle) * travel;
+          slot.dy = Math.sin(angle) * travel;
+          slot.length = 1.65 + rand() * 1.45;
+          slot.thickness = 0.085 + rand() * 0.04;
+
+          const tintPick = rand();
+          slot.color.set(
+            tintPick > 0.66 ? "#e9dcff" : tintPick > 0.33 ? "#d4e6ff" : "#fff1d8",
+          );
+          const mat = mesh.material as THREE.ShaderMaterial;
+          mat.uniforms.uColor.value.copy(slot.color);
+        }
+        continue;
+      }
+
+      slot.age += dt;
+      const t = slot.age / slot.duration;
+      if (t >= 1) {
+        slot.active = false;
+        // Sporadic natural pause before next falling star (4.5s - 11.5s)
+        slot.cooldown = 4.5 + rand() * 7.0;
+        mesh.visible = false;
+        continue;
+      }
+
+      // Smooth ease-out glide across sky
+      const ease = 1 - Math.pow(1 - t, 1.85);
+      const px = slot.startX + slot.dx * ease;
+      const py = slot.startY + slot.dy * ease;
+
+      // Crisp ignite and gentle fade-out as the meteor burns away
+      const fadeIn = smoothstep(0.0, 0.14, t);
+      const fadeOut = 1 - smoothstep(0.55, 1.0, t);
+      const alpha = fadeIn * fadeOut * 0.74;
+
+      const curLen = slot.length * (0.45 + 0.55 * Math.sin(t * Math.PI));
+      const rotZ = Math.atan2(slot.dy, slot.dx);
+
+      mesh.visible = alpha > 0.01;
+      mesh.position.set(px, py, slot.z);
+      mesh.rotation.set(0, 0, rotZ);
+      mesh.scale.set(curLen, slot.thickness, 1);
+
+      const mat = mesh.material as THREE.ShaderMaterial;
+      mat.uniforms.uOpacity.value = alpha;
+    }
+  });
+
+  return (
+    <group name="shooting-stars">
+      {assets.mats.map((mat, idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            meshRefs.current[idx] = el;
+          }}
+          geometry={assets.geo}
+          material={mat}
+          visible={false}
+          frustumCulled={false}
+        />
+      ))}
+    </group>
   );
 }
 
@@ -501,10 +842,16 @@ function SceneRig({
   // Scratch vectors to avoid per-frame allocations
   const homeBearWorld = useRef(new THREE.Vector3());
   const saddleWorld = useRef(new THREE.Vector3());
-  const saddleOffset = useRef(new THREE.Vector3(0.06, 0.42, 0.0));
-  const homeBearQuat = useRef(new THREE.Quaternion());
+  const saddleOffset = useRef(new THREE.Vector3(0.02, 0.46, 0.0));
+  const homeBearQuat = useRef(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.14, 0.36, 0)));
+  const homeMoonMatrix = useRef(
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(0, -0.2, 0),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0.14, 0.36, 0)),
+      new THREE.Vector3(1, 1, 1),
+    ),
+  );
   const rideBearQuat = useRef(new THREE.Quaternion());
-  const bearEuler = useRef(new THREE.Euler());
   const rideYawQuat = useRef(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)));
 
   // Put ALL lights on Layers 0 & 1, and put Bear on Layer 1 for isolated intro & click pixelation.
@@ -663,44 +1010,45 @@ function SceneRig({
     lookHome.current.set(homeOffsetX * 0.95, 1.76, 0);
     intro.orbitCenter.copy(lookHome.current);
 
-    // Phase blends along scroll [0..1]
-    const rocketArrival = smoothstep(0.03, 0.12, p); // rocket swoops up beside the moon
-    const bearJump = smoothstep(0.065, 0.155, p);    // bear jumps off moon onto rocket saddle
-    const liftoff = smoothstep(0.12, 0.24, p);       // moon falls away; camera tracks flight
-    const cruiseU = clamp01((p - 0.18) / 0.68);      // 0..1 across Projects, Stack, Experience
-    const finalStop = smoothstep(0.84, 0.96, p);     // movement stops smoothly at final Contact screen
+    // Phase blends along scroll [0..1] — generous runway so rocket swoop & bear jump feel unhurried
+    const rocketArrival = smoothstep(0.035, 0.165, p); // rocket swoops down smoothly above moon
+    const bearJump = smoothstep(0.125, 0.27, p);       // graceful parabolic leap onto rocket saddle
+    const liftoff = smoothstep(0.21, 0.34, p);         // camera tracks full-speed flight
+    const cruiseU = clamp01((p - 0.26) / 0.6);         // 0..1 across Projects, Stack, Experience
+    const finalStop = smoothstep(0.84, 0.96, p);       // movement stops smoothly at final Contact screen
 
-    // 1. Cratered Moon: stays anchored at Home, then falls away down-left once the rocket blasts off!
+    // 1. Cratered Moon: stays anchored at Home, then drops away & vanishes right as the bear jumps!
     if (moonGroup.current) {
-      const moonDrop = smoothstep(0.12, 0.28, p);
+      const moonDrop = smoothstep(0.13, 0.22, p);
       moonGroup.current.visible = moonDrop < 0.99;
       moonGroup.current.position.set(
-        lerp(0, -5.2, moonDrop),
-        lerp(-0.2, -4.6, moonDrop),
-        lerp(0, -2.5, moonDrop),
+        lerp(0, -4.6, moonDrop),
+        lerp(-0.2, -4.4, moonDrop),
+        lerp(0, -2.2, moonDrop),
       );
       moonGroup.current.rotation.set(
         0.14,
-        0.36 + moonDrop * 0.5,
+        0.36 + moonDrop * 0.45,
         0,
       );
       moonGroup.current.updateMatrixWorld(true);
     }
 
-    // 2. Retro 3D Rocket: swoops in -> catches bear -> weaves gracefully across sky -> stops & hovers on right!
+    // 2. Retro 3D Rocket: swoops in HIGH ABOVE the moon (zero clipping!) -> hovers beside moon ->
+    // catches bear -> weaves across sky -> stops & hovers calmly on right!
     if (rocketGroup.current) {
       rocketGroup.current.visible = rocketArrival > 0.01;
 
-      // Launch pad beside the moon
-      const launchX = 0.85;
-      const launchY = 0.88;
-      const launchZ = 0.08;
+      // Safe hover pickup point well above & to the right of the moon (clearance > 0.73 units!)
+      const launchX = isNarrow ? 0.45 : 1.55;
+      const launchY = 1.52;
+      const launchZ = 0.45;
 
       // Sweeping flight path across Projects (right), Stack (left), Experience (right)
       const weaveX = isNarrow
         ? Math.sin(cruiseU * Math.PI * 2.0) * 0.35
         : Math.sin(cruiseU * Math.PI * 2.0 + 0.35) * 1.45;
-      const weaveY = 0.92 + Math.sin(cruiseU * Math.PI * 3.0) * 0.42;
+      const weaveY = 0.96 + Math.sin(cruiseU * Math.PI * 3.0) * 0.4;
       const weaveZ = Math.cos(cruiseU * Math.PI * 2.0) * 0.35;
 
       // Final serene hovering position on the right (Contact info sits cleanly on the left)
@@ -708,10 +1056,11 @@ function SceneRig({
       const finalY = isNarrow ? 1.55 : 0.92;
       const finalZ = 0.25;
 
-      // Combine arrival -> launch -> cruise weave -> final steady hover
-      const preX = lerp(-4.2, launchX, rocketArrival);
-      const preY = lerp(-2.6, launchY, rocketArrival);
-      const preZ = lerp(-1.2, launchZ, rocketArrival);
+      // High-altitude swoop-in from upper-left sky so rocket ALWAYS stays far above the moon!
+      const highArcLift = Math.sin(rocketArrival * Math.PI) * 0.95;
+      const preX = lerp(-4.8, launchX, rocketArrival);
+      const preY = lerp(3.4, launchY, rocketArrival) + highArcLift;
+      const preZ = lerp(0.95, launchZ, rocketArrival);
 
       const flightX = lerp(weaveX, finalX, finalStop);
       const flightY = lerp(weaveY, finalY, finalStop);
@@ -724,38 +1073,37 @@ function SceneRig({
 
       rocketGroup.current.position.set(rx, ry, rz);
 
-      // Dynamic banking pitch & roll while weaving; levels out smoothly when movement stops on final screen!
+      // Gentle swoop-down nose angle on arrival, dynamic banking in flight, level at final stop
+      const arrivalPitch = lerp(-0.24, 0.06, rocketArrival);
       const bankPitch =
         Math.cos(cruiseU * Math.PI * 3.0) * 0.16 * (1 - finalStop) +
         Math.sin(t * 1.9) * 0.03;
       const bankRoll =
         -Math.cos(cruiseU * Math.PI * 2.0 + 0.35) * 0.18 * (1 - finalStop);
-      const yawAngle = lerp(0.28, lerp(-0.14, -0.32, finalStop), liftoff);
+      const yawAngle = lerp(0.18, lerp(-0.14, -0.32, finalStop), liftoff);
 
       rocketGroup.current.rotation.set(
         bankRoll * liftoff,
         yawAngle,
-        lerp(0.32, bankPitch, liftoff),
+        lerp(arrivalPitch, bankPitch, liftoff),
       );
-      rocketGroup.current.scale.setScalar(lerp(0.55, isNarrow ? 0.72 : 0.88, rocketArrival));
+      rocketGroup.current.scale.setScalar(lerp(0.65, isNarrow ? 0.72 : 0.88, rocketArrival));
       rocketGroup.current.updateMatrixWorld(true);
 
       // Thruster intensity: flares brightly during liftoff & fast scroll, settles to calm glow at stop
       const cruiseThrust = lerp(0.9, 0.35, finalStop) + scrollSpeedRef.current * 0.65;
-      thrustRef.current = lerp(0.25, cruiseThrust, liftoff);
+      thrustRef.current = lerp(0.32, cruiseThrust, liftoff);
     }
 
     // 3. Polar Bear (Single continuous 3D model on Layer 1):
-    // Sits on Moon (Home) -> leaps in parabolic arc onto Rocket saddle -> rides across sky -> hovers at Contact!
-    if (bearRoot.current && moonGroup.current && rocketGroup.current) {
+    // Sits on Moon (Home) -> leaps cleanly from fixed takeoff spot onto Rocket saddle -> rides across sky!
+    if (bearRoot.current && rocketGroup.current) {
       bearRoot.current.visible = intro.bearReveal > 0.004;
 
-      // Exact preserved Home world position & orientation on top of the cratered moon
+      // Fixed Home takeoff coordinate so the departing moon never drags the jumping bear down
       homeBearWorld.current
         .set(0, 0.93 + Math.sin(t * 1.5) * 0.008, 0.05)
-        .applyMatrix4(moonGroup.current.matrixWorld);
-      bearEuler.current.set(0.14, 0.36, 0);
-      homeBearQuat.current.setFromEuler(bearEuler.current);
+        .applyMatrix4(homeMoonMatrix.current);
 
       // Exact world position & orientation riding on top of the rocket's saddle
       saddleWorld.current.copy(saddleOffset.current).applyMatrix4(rocketGroup.current.matrixWorld);
@@ -821,12 +1169,18 @@ function SceneRig({
       {/* Preserved orbiting -> dotted Home starfield */}
       <Stars introRef={introRef} progressRef={progressRef} />
 
+      {/* Occasional falling stars streaking diagonally across the cosmic background */}
+      <ShootingStars introRef={introRef} />
+
       {/* High-speed warp stars streaming backward during rocket flight & final Contact stop */}
       <WarpStars progressRef={progressRef} scrollSpeedRef={scrollSpeedRef} />
 
+      {/* 3D Stack Icons (Next.js, Notion, Canva, Figma, ChatGPT, Claude) — Bear flies right through them! */}
+      <StackIcons progressRef={progressRef} rocketGroupRef={rocketGroup} />
+
       {/* Preserved Home Cratered Moon (Layer 0) */}
       <group ref={moonGroup}>
-        <Moon introRef={introRef} />
+        <Moon introRef={introRef} progressRef={progressRef} />
       </group>
 
       {/* Retro 3D Space Rocket (Layer 0) */}
@@ -979,22 +1333,38 @@ function ProgressivePixelationEffect({
     }
 
     const bearIntroActive = !intro.complete && p < 0.05;
+    const isolateBearPass = bearIntroActive || burst.active || p < 0.08;
 
-    // PASS 1: Environment ONLY (Layer 0 — cosmic sky, stars, warp streaks, moon, rocket)
-    camera.layers.set(0);
-    gl.setRenderTarget(post.envTarget);
-    gl.setClearColor(CLEAR_ENV_COLOR, 1);
-    gl.clear();
-    gl.render(scene, camera);
-
-    // PASS 2: Bear ONLY (Layer 1 — isolated for intro reveal & click burst)
-    const showBear = !bearIntroActive || intro.bearReveal > 0.004;
-    if (showBear) {
-      camera.layers.set(1);
-      gl.setRenderTarget(post.bearTarget);
-      gl.setClearColor(CLEAR_TRANSPARENT, 0);
+    if (isolateBearPass) {
+      // PASS 1: Environment ONLY (Layer 0 — cosmic sky, stars, warp streaks, moon, rocket)
+      camera.layers.set(0);
+      gl.setRenderTarget(post.envTarget);
+      gl.setClearColor(CLEAR_ENV_COLOR, 1);
       gl.clear();
       gl.render(scene, camera);
+
+      // PASS 2: Bear ONLY (Layer 1 — isolated for intro reveal, Home & click burst)
+      const showBear = !bearIntroActive || intro.bearReveal > 0.004;
+      if (showBear) {
+        camera.layers.set(1);
+        gl.setRenderTarget(post.bearTarget);
+        gl.setClearColor(CLEAR_TRANSPARENT, 0);
+        gl.clear();
+        gl.render(scene, camera);
+      }
+
+      post.material.uniforms.uBearActive.value = showBear ? 1.0 : 0.0;
+    } else {
+      // Unified depth-tested pass in flight so foreground Stack icons pass IN FRONT of
+      // the bear & rocket while background icons pass BEHIND (true 3D fly-through!).
+      camera.layers.enable(0);
+      camera.layers.enable(1);
+      gl.setRenderTarget(post.envTarget);
+      gl.setClearColor(CLEAR_ENV_COLOR, 1);
+      gl.clear();
+      gl.render(scene, camera);
+
+      post.material.uniforms.uBearActive.value = 0.0;
     }
 
     camera.layers.enable(0);
@@ -1003,7 +1373,6 @@ function ProgressivePixelationEffect({
     post.material.uniforms.uPixelSize.value = BEAR_PIXEL_SIZE;
     post.material.uniforms.uQuantize.value = 0.0;
     post.material.uniforms.uBlackout.value = 0.0;
-    post.material.uniforms.uBearActive.value = showBear ? 1.0 : 0.0;
     post.material.uniforms.uBearPixelSize.value = bearIntroActive
       ? intro.bearPixelSize
       : BEAR_PIXEL_SIZE;

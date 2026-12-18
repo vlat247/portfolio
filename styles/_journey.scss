@@ -4,11 +4,15 @@
 
 /* Scroll section heights driving the continuous 3D rocket flight */
 .story-section--home {
-  min-height: 115svh;
+  min-height: 165svh;
+}
+
+.story-section--launch {
+  min-height: 120svh;
 }
 
 .story-section--chapter {
-  min-height: 155svh;
+  min-height: 145svh;
   align-items: center;
   padding: calc(var(--frame-gap) + 5rem) calc(var(--frame-gap) + clamp(1.5rem, 6vw, 6.5rem));
 }
@@ -132,7 +136,7 @@
   transform: scaleX(0);
   transform-origin: left center;
   transition:
-    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1.55s,
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.34s,
     background 0.2s ease;
 }
 
@@ -188,8 +192,8 @@
   opacity: 0;
   transform: translate3d(0, 110%, 0);
   transition:
-    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.36s ease;
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
   transition-delay: var(--in-delay, 0ms);
   will-change: transform, opacity;
 }
@@ -198,8 +202,8 @@
   opacity: 1;
   transform: translate3d(0, 0, 0);
   transition:
-    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.36s ease;
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
   transition-delay: var(--in-delay, 0ms);
 }
 
@@ -207,8 +211,8 @@
   opacity: 0;
   transform: translate3d(0, -115%, 0);
   transition:
-    transform 0.4s cubic-bezier(0.55, 0, 0.78, 0.25),
-    opacity 0.28s ease;
+    transform 0.28s cubic-bezier(0.55, 0, 0.78, 0.25),
+    opacity 0.2s ease;
   transition-delay: var(--out-delay, 0ms);
 }
 
@@ -247,6 +251,56 @@
   letter-spacing: -0.03em;
   color: rgba(248, 245, 240, 0.92);
   text-shadow: 0 10px 34px rgba(5, 3, 14, 0.5);
+}
+
+/* ==========================================================================
+   Plain Game-Style Bottom Subtitle (Stack Icons Fly-Through)
+   ========================================================================== */
+.game-dialogue {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--frame-gap) + clamp(1.35rem, 3.4vh, 2.3rem));
+  z-index: 9;
+  width: min(44rem, calc(100vw - var(--frame-gap) * 2 - 2.5rem));
+  text-align: center;
+  transform: translate(-50%, 10px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.game-dialogue.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.game-dialogue__text {
+  margin: 0;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: clamp(0.86rem, 1.18vw, 1.02rem);
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: 0.015em;
+  color: rgba(244, 241, 235, 0.56);
+  text-shadow: 0 2px 16px rgba(4, 2, 12, 0.92), 0 0 28px rgba(4, 2, 12, 0.72);
+}
+
+.game-dialogue__lead {
+  color: rgba(244, 241, 235, 0.88);
+}
+
+.game-dialogue__tool {
+  color: rgba(244, 241, 235, 0.62);
+  transition: color 0.22s ease, text-shadow 0.22s ease;
+}
+
+.game-dialogue__tool.is-active {
+  color: #ffffff;
+  text-shadow:
+    0 2px 14px rgba(4, 2, 12, 0.95),
+    0 0 16px rgba(196, 181, 253, 0.75);
 }
 
 /* ==========================================================================
