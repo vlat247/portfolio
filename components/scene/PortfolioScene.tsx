@@ -9,14 +9,11 @@ import pixelationVertex from "@/shaders/pixelation.vert.glsl";
 import pixelationFragment from "@/shaders/pixelation.frag.glsl";
 import starsVertex from "@/shaders/stars.vert.glsl";
 import starsFragment from "@/shaders/stars.frag.glsl";
-import type { Project } from "@/lib/projects";
 import { Bear } from "./Bear";
-import { CozyHome } from "./CozyHome";
+import { Rocket } from "./Rocket";
 
 type SceneProps = {
   progressRef: React.MutableRefObject<number>;
-  activeProjectRef: React.MutableRefObject<string | null>;
-  onProjectHover: (project: Project | null) => void;
   onIntroProgress?: (percent: number) => void;
   onIntroComplete?: () => void;
 };
@@ -43,23 +40,14 @@ type ClickPixelBurst = {
 };
 
 const CLICK_BURST_DURATION = 1.15;
+const BEAR_PIXEL_SIZE = 4.0;
+const MOON_RADIUS = 1.56;
+const MOON_CENTER_Y = -0.58;
 
-// Camera keyframes reused every frame — allocation-free render loop.
-// Home camera & look targets stay dynamically anchored bottom-left (preserved!).
-const CAM_APPROACH = new THREE.Vector3(0.35, 2.35, 3.0);
-const CAM_TOPDOWN = new THREE.Vector3(0.15, 3.15, 1.35);
-const CAM_COZY_ARRIVE = new THREE.Vector3(-0.35, 2.15, 3.25);
-const CAM_COZY_FINAL = new THREE.Vector3(-0.85, 1.35, 3.75);
-
-const LOOK_APPROACH = new THREE.Vector3(0, 1.15, 0.05);
-const LOOK_TOPDOWN = new THREE.Vector3(0, 0.95, 0.08);
-const LOOK_COZY_ARRIVE = new THREE.Vector3(0.15, 0.35, 0.05);
-const LOOK_COZY_FINAL = new THREE.Vector3(-0.82, 0.35, 0.0);
-
-const COLOR_AMB_SPACE = new THREE.Color("#d6ccff");
-const COLOR_AMB_WARM = new THREE.Color("#f6dec4");
-const COLOR_KEY_SPACE = new THREE.Color("#fff2dc");
-const COLOR_KEY_WARM = new THREE.Color("#ffe0b2");
+const CAM_FLIGHT = new THREE.Vector3(0.0, 1.35, 5.45);
+const LOOK_FLIGHT = new THREE.Vector3(0.0, 0.95, 0.0);
+const CAM_FINAL = new THREE.Vector3(-0.35, 1.25, 5.15);
+const LOOK_FINAL = new THREE.Vector3(-0.35, 0.9, 0.0);
 
 const CLEAR_ENV_COLOR = new THREE.Color("#070411");
 const CLEAR_TRANSPARENT = new THREE.Color(0x000000);
@@ -107,10 +95,8 @@ type CraterSpec = {
   rim: number;
 };
 
-// Clean, well-spaced organic craters sculpted directly into the moon's mesh
-// (no attached torus rings or floating discs).
+// Clean, well-spaced organic craters sculpted directly into the moon's mesh.
 const MOON_CRATERS: CraterSpec[] = [
-  // Visible upper-front lunar horizon around the bear (well-separated, non-overlapping)
   { dir: [0.46, 0.66, 0.59], radius: 0.17, depth: 0.095, rim: 0.024 },
   { dir: [-0.52, 0.68, 0.52], radius: 0.15, depth: 0.085, rim: 0.022 },
   { dir: [0.74, 0.62, 0.26], radius: 0.13, depth: 0.075, rim: 0.019 },
@@ -118,8 +104,6 @@ const MOON_CRATERS: CraterSpec[] = [
   { dir: [0.16, 0.72, 0.67], radius: 0.105, depth: 0.06, rim: 0.015 },
   { dir: [-0.22, 0.75, 0.62], radius: 0.09, depth: 0.052, rim: 0.014 },
   { dir: [0.56, 0.80, 0.20], radius: 0.085, depth: 0.048, rim: 0.013 },
-
-  // Lower-front, sides, and back craters visible during scroll descent & orbit
   { dir: [-0.14, 0.42, 0.90], radius: 0.22, depth: 0.11, rim: 0.026 },
   { dir: [0.58, 0.36, 0.73], radius: 0.19, depth: 0.095, rim: 0.024 },
   { dir: [-0.70, 0.38, 0.60], radius: 0.18, depth: 0.09, rim: 0.022 },
@@ -133,12 +117,7 @@ const MOON_CRATERS: CraterSpec[] = [
   { dir: [-0.58, -0.42, -0.70], radius: 0.19, depth: 0.095, rim: 0.022 },
 ];
 
-const BEAR_PIXEL_SIZE = 4.0;
-const MOON_RADIUS = 1.56;
-const MOON_CENTER_Y = -0.58;
-
 function createMoonGeometry() {
-  // Higher subdivision (detail 5) gives smooth, crisp concave crater bowls directly in the mesh
   const geo = new THREE.IcosahedronGeometry(MOON_RADIUS, 5);
   const pos = geo.getAttribute("position");
   const colors = new Float32Array(pos.count * 3);
@@ -178,13 +157,11 @@ function createMoonGeometry() {
 
       if (u < 1.35) {
         if (u < 1.0) {
-          // Smooth flat-bottomed lunar crater bowl
           const bowl = Math.pow(1 - u * u, 1.35);
           displacement -= crater.depth * bowl;
           color.lerp(craterFloor, Math.min(1, bowl * 0.88));
         }
         if (u > 0.78) {
-          // Subtle natural raised crater rim
           const rimT = (u - 0.78) / (1.35 - 0.78);
           const rimProfile = Math.sin(rimT * Math.PI);
           const rimBump = rimProfile * rimProfile;
@@ -194,7 +171,6 @@ function createMoonGeometry() {
       }
     }
 
-    // Keep the immediate bear seating spot at the pole gently leveled
     const topBlend = smoothstep(0.94, 0.995, dir.y);
     displacement = lerp(displacement, -0.02, topBlend);
 
@@ -262,7 +238,7 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
       uTime: { value: 0 },
       uResolution: { value: new THREE.Vector2(1440, 900) },
       uPointer: { value: new THREE.Vector2(0.62, 0.62) },
-      uPixelSize: { value: 4.0 },
+      uPixelSize: { value: BEAR_PIXEL_SIZE },
       uWarmth: { value: 0.0 },
     }),
     [],
@@ -278,25 +254,18 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
     smoothPointer.current.x = lerp(smoothPointer.current.x, targetX, 0.06);
     smoothPointer.current.y = lerp(smoothPointer.current.y, targetY, 0.06);
 
-    const descentPix = smoothstep(0.08, 0.22, p);
-    const depix = smoothstep(0.81, 0.92, p);
-    const pixelSize =
-      p < 0.5
-        ? lerp(BEAR_PIXEL_SIZE, 9.5, descentPix)
-        : lerp(9.5, BEAR_PIXEL_SIZE, depix);
-
     mat.uniforms.uTime.value = state.clock.elapsedTime;
     mat.uniforms.uResolution.value.set(
       Math.max(1, Math.floor(size.width)),
       Math.max(1, Math.floor(size.height)),
     );
     mat.uniforms.uPointer.value.copy(smoothPointer.current);
-    mat.uniforms.uPixelSize.value = pixelSize;
-    mat.uniforms.uWarmth.value = smoothstep(0.8, 0.94, p);
+    mat.uniforms.uPixelSize.value = BEAR_PIXEL_SIZE;
+    mat.uniforms.uWarmth.value = smoothstep(0.84, 0.98, p) * 0.55;
   });
 
   return (
-    <mesh scale={18}>
+    <mesh scale={22}>
       <sphereGeometry args={[1, 32, 24]} />
       <shaderMaterial
         ref={material}
@@ -313,9 +282,11 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
 function Stars({
   count = 520,
   introRef,
+  progressRef,
 }: {
   count?: number;
   introRef: React.MutableRefObject<IntroState>;
+  progressRef: React.MutableRefObject<number>;
 }) {
   const material = useRef<THREE.ShaderMaterial>(null);
   const ref = useRef<THREE.Points>(null);
@@ -341,7 +312,6 @@ function Stars({
     const birthDelays = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
-      // Exact final Home spherical starfield position
       const r = 14 + rand() * 10;
       const theta = rand() * Math.PI * 2;
       const u = rand() * 2 - 1;
@@ -356,7 +326,6 @@ function Stars({
       brights[i] = hero ? 0.88 + rand() * 0.12 : 0.22 + rand() * 0.5;
       phases[i] = rand() * Math.PI * 2;
 
-      // Orbital loading parameters: varied distances & Keplerian angular speeds around center
       const orbitRadius = 0.55 + Math.pow(rand(), 0.72) * 6.8;
       const orbitDir = rand() > 0.12 ? 1 : -1;
       const orbitSpeed = orbitDir * (1.75 / (0.55 + orbitRadius * 0.3)) * (0.75 + rand() * 0.5);
@@ -371,9 +340,12 @@ function Stars({
     return { positions, sizes, phases, brights, orbits, birthDelays };
   }, [count]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const mat = material.current;
     const intro = introRef.current;
+    const p = clamp01(progressRef.current);
+    const flight = smoothstep(0.1, 0.22, p);
+
     if (mat) {
       mat.uniforms.uTime.value = state.clock.elapsedTime;
       mat.uniforms.uBirth.value = intro.birth;
@@ -381,9 +353,10 @@ function Stars({
       mat.uniforms.uSettle.value = intro.settle;
       mat.uniforms.uOrbitCenter.value.copy(intro.orbitCenter);
     }
-    // Gentle celestial drift begins once the starfield has assembled
+    // Background star dome rotates briskly backward during flight & keeps drifting on the final screen
     if (ref.current) {
-      ref.current.rotation.y = state.clock.elapsedTime * 0.006 * intro.settle;
+      const rotSpeed = lerp(0.006, 0.085, flight);
+      ref.current.rotation.y += Math.min(0.05, delta) * rotSpeed * intro.settle;
     }
   });
 
@@ -409,6 +382,95 @@ function Stars({
   );
 }
 
+/**
+ * High-speed 3D streaming warp stars flying rapidly backward (-X) past the rocket
+ * during cosmic flight AND continuing to stream backward while the rocket hovers
+ * calmly on the final Contact screen!
+ */
+function WarpStars({
+  count = 150,
+  progressRef,
+  scrollSpeedRef,
+}: {
+  count?: number;
+  progressRef: React.MutableRefObject<number>;
+  scrollSpeedRef: React.MutableRefObject<number>;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  const stars = useMemo(() => {
+    const rand = seededRandom(772479);
+    return Array.from({ length: count }, () => ({
+      initX: (rand() - 0.5) * 28,
+      y: (rand() - 0.5) * 12 + 1.1,
+      z: -1.5 - rand() * 11,
+      speed: 0.75 + rand() * 1.15,
+      thickness: 0.022 + rand() * 0.024,
+      baseLen: 0.25 + rand() * 0.55,
+      color: rand() > 0.72 ? "#c4b5fd" : rand() > 0.35 ? "#dbeafe" : "#fff7dc",
+    }));
+  }, [count]);
+
+  const xPositionsRef = useRef<Float32Array>(new Float32Array(count));
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    const xs = xPositionsRef.current;
+    const col = new THREE.Color();
+    stars.forEach((s, i) => {
+      xs[i] = s.initX;
+      if (mesh) {
+        col.set(s.color);
+        mesh.setColorAt(i, col);
+      }
+    });
+    if (mesh?.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [stars]);
+
+  useFrame((_, delta) => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+
+    const dt = Math.min(0.05, delta);
+    const p = clamp01(progressRef.current);
+
+    // Appear once the rocket launches; stay streaming backward even on the final Contact screen!
+    const visibility = smoothstep(0.09, 0.21, p);
+    mesh.visible = visibility > 0.01;
+    if (!mesh.visible) return;
+
+    // Blazing warp during flight; steady endless streaming backward when stopped on the final screen
+    const atFinalStop = smoothstep(0.84, 0.96, p);
+    const baseSpeed = lerp(19.5, 11.5, atFinalStop) + scrollSpeedRef.current * 24.0;
+    const stretchFactor = lerp(1.35, 0.72, atFinalStop) + scrollSpeedRef.current * 1.8;
+    const xs = xPositionsRef.current;
+
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      let nextX = xs[i] - dt * baseSpeed * s.speed;
+      if (nextX < -14) {
+        nextX += 28;
+      }
+      xs[i] = nextX;
+      dummy.position.set(nextX, s.y, s.z);
+      const len = Math.max(0.06, s.baseLen * stretchFactor * visibility);
+      const th = s.thickness * visibility;
+      dummy.scale.set(len, th, th);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, count]} frustumCulled={false}>
+      <boxGeometry args={[1, 1, 1]} />
+      <meshBasicMaterial color="#ffffff" toneMapped={false} />
+    </instancedMesh>
+  );
+}
+
 function SceneRig({
   progressRef,
   introRef,
@@ -422,11 +484,12 @@ function SceneRig({
   const { gl, scene, camera, pointer, raycaster, size } = useThree();
   const lightsGroup = useRef<THREE.Group>(null);
   const moonGroup = useRef<THREE.Group>(null);
-  const cozyGroup = useRef<THREE.Group>(null);
-  const bearOnMoon = useRef<THREE.Group>(null);
-  const ambientRef = useRef<THREE.AmbientLight>(null);
-  const dirLightRef = useRef<THREE.DirectionalLight>(null);
+  const rocketGroup = useRef<THREE.Group>(null);
+  const bearRoot = useRef<THREE.Group>(null);
   const walkingRef = useRef(false);
+  const thrustRef = useRef(0.2);
+  const scrollSpeedRef = useRef(0);
+  const prevProgressRef = useRef(0);
   const reduced = useReducedMotion();
 
   const camHome = useRef(new THREE.Vector3(1.85, 2.22, 5.65));
@@ -434,10 +497,17 @@ function SceneRig({
   const look = useRef(new THREE.Vector3(1.75, 1.76, 0));
   const desiredCam = useRef(new THREE.Vector3());
   const desiredLook = useRef(new THREE.Vector3());
-  const prevInCozyRef = useRef(false);
 
-  // Put ALL lights on both Layer 0 (Moon/Environment) and Layer 1 (Isolated Bear),
-  // and assign the Bear hierarchy to Layer 1 so intro pixelation affects ONLY the bear.
+  // Scratch vectors to avoid per-frame allocations
+  const homeBearWorld = useRef(new THREE.Vector3());
+  const saddleWorld = useRef(new THREE.Vector3());
+  const saddleOffset = useRef(new THREE.Vector3(0.06, 0.42, 0.0));
+  const homeBearQuat = useRef(new THREE.Quaternion());
+  const rideBearQuat = useRef(new THREE.Quaternion());
+  const bearEuler = useRef(new THREE.Euler());
+  const rideYawQuat = useRef(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)));
+
+  // Put ALL lights on Layers 0 & 1, and put Bear on Layer 1 for isolated intro & click pixelation.
   useEffect(() => {
     if (lightsGroup.current) {
       lightsGroup.current.traverse((obj) => {
@@ -445,14 +515,13 @@ function SceneRig({
         obj.layers.enable(1);
       });
     }
-    if (bearOnMoon.current) {
-      bearOnMoon.current.traverse((obj) => {
+    if (bearRoot.current) {
+      bearRoot.current.traverse((obj) => {
         obj.layers.set(1);
       });
     }
     camera.layers.enable(0);
     camera.layers.enable(1);
-    // Enable Layer 1 on the raycaster so pointer hover & clicks hit the bear reliably
     raycaster.layers.enable(0);
     raycaster.layers.enable(1);
   }, [camera, raycaster]);
@@ -466,8 +535,7 @@ function SceneRig({
     clickBurstRef.current.active = true;
   };
 
-  // Real asset readiness synchronization:
-  // waits for fonts + WebGL shader pre-compilation + mounted 3D geometries + warm GPU frames.
+  // Real asset readiness synchronization
   useEffect(() => {
     let cancelled = false;
     const fontsPromise =
@@ -482,7 +550,6 @@ function SceneRig({
 
     fontsPromise.then(() => {
       if (cancelled) return;
-      // Compile shaders for both layers so the reveal runs with zero first-frame hitch
       camera.layers.enable(0);
       camera.layers.enable(1);
       gl.compile(scene, camera);
@@ -494,7 +561,6 @@ function SceneRig({
           const intro = introRef.current;
           intro.assetsReady = true;
 
-          // Skip intro immediately if reduced-motion is enabled or user reloaded mid-page
           if (prefersReduced || alreadyScrolled) {
             intro.birth = 1;
             intro.settle = 1;
@@ -523,7 +589,11 @@ function SceneRig({
     const t = state.clock.elapsedTime;
     const intro = introRef.current;
 
-    // If user starts scrolling during intro, fast-forward cleanly to complete
+    // Track scroll velocity for thruster flare & star warp acceleration
+    const rawVel = Math.abs(p - prevProgressRef.current) / Math.max(0.004, dt);
+    prevProgressRef.current = p;
+    scrollSpeedRef.current = lerp(scrollSpeedRef.current, Math.min(1.4, rawVel * 2.2), 0.14);
+
     if (!intro.complete && p > 0.03) {
       intro.birth = 1;
       intro.settle = 1;
@@ -538,39 +608,29 @@ function SceneRig({
       }
     }
 
-    // Drive universe-formation intro physics synchronized with real asset readiness
+    // Drive universe-formation intro synchronized with real asset readiness
     if (!intro.complete) {
       intro.elapsed += dt;
-
-      // Phase 1: Stars gradually appear & orbit around center
       intro.birth = smoothstep(0.0, 0.95, intro.elapsed);
 
-      // Once real assets + fonts are ready (and initial star birth is visible), begin settling
       if (intro.assetsReady && intro.settleStart === null && intro.elapsed >= 1.15) {
         intro.settleStart = intro.elapsed;
       }
 
       if (intro.settleStart !== null) {
         const sinceReady = intro.elapsed - intro.settleStart;
-
-        // Phase 2: Stars decelerate smoothly and travel into their exact Home coordinates
         intro.settle = clamp01(sinceReady / 1.5);
         const orbitBrake = 1 - smoothstep(0.0, 0.78, intro.settle);
         intro.orbitPhase += dt * 0.95 * orbitBrake;
 
-        // Moon emerges gently as the starfield settles
         intro.moonReveal = smoothstep(0.8, 1.55, sinceReady);
-
-        // Phase 3: Bear materializes from huge square pixels (52px) down to permanent 4px retro 3D
         intro.bearReveal = smoothstep(1.4, 2.95, sinceReady);
         intro.bearPixelSize =
           BEAR_PIXEL_SIZE + (52.0 - BEAR_PIXEL_SIZE) * Math.pow(1.0 - intro.bearReveal, 2.35);
 
-        // Smooth 55% -> 100% progress as stars settle and bear materializes
         const settlePct = 55 + clamp01(sinceReady / 2.75) * 45;
         onIntroProgress?.(settlePct);
 
-        // Phase 4: Reveal navigation as the bear settles into crisp retro 3D
         if (sinceReady >= 2.75 && !intro.navNotified) {
           intro.navNotified = true;
           onIntroProgress?.(100);
@@ -584,7 +644,6 @@ function SceneRig({
           intro.complete = true;
         }
       } else {
-        // Keep orbiting smoothly while waiting for real asset readiness (15% -> 55%)
         intro.orbitPhase += dt * 0.95;
         const waitCap = intro.assetsReady ? 55 : 46;
         const bootPct = 12 + smoothstep(0, 1.15, intro.elapsed) * (waitCap - 12);
@@ -592,95 +651,162 @@ function SceneRig({
       }
     }
 
-    const inCozyScene = p >= 0.55;
-    if (moonGroup.current) moonGroup.current.visible = !inCozyScene;
-    if (cozyGroup.current) cozyGroup.current.visible = inCozyScene;
-
+    // ====== CONTINUOUS ROCKET FLIGHT CHOREOGRAPHY ======
     const aspect = size.width / Math.max(1, size.height);
     const isNarrow = aspect < 0.9;
 
-    if (!inCozyScene) {
-      // PRESERVED HOME FRAMING + SCENE 1 DESCENT (0.00 -> 0.24)
-      const homeDistZ = isNarrow ? 6.5 : 5.65;
-      const homeOffsetX = isNarrow
-        ? THREE.MathUtils.clamp(aspect * 0.55, 0.18, 0.5)
-        : THREE.MathUtils.clamp(aspect * 1.15, 0.95, 2.25);
-      camHome.current.set(homeOffsetX, 2.22, homeDistZ);
-      lookHome.current.set(homeOffsetX * 0.95, 1.76, 0);
-      intro.orbitCenter.copy(lookHome.current);
+    const homeDistZ = isNarrow ? 6.5 : 5.65;
+    const homeOffsetX = isNarrow
+      ? THREE.MathUtils.clamp(aspect * 0.55, 0.18, 0.5)
+      : THREE.MathUtils.clamp(aspect * 1.15, 0.95, 2.25);
+    camHome.current.set(homeOffsetX, 2.22, homeDistZ);
+    lookHome.current.set(homeOffsetX * 0.95, 1.76, 0);
+    intro.orbitCenter.copy(lookHome.current);
 
-      const approach = smoothstep(0.04, 0.15, p);
-      const topDown = smoothstep(0.12, 0.23, p);
+    // Phase blends along scroll [0..1]
+    const rocketArrival = smoothstep(0.03, 0.12, p); // rocket swoops up beside the moon
+    const bearJump = smoothstep(0.065, 0.155, p);    // bear jumps off moon onto rocket saddle
+    const liftoff = smoothstep(0.12, 0.24, p);       // moon falls away; camera tracks flight
+    const cruiseU = clamp01((p - 0.18) / 0.68);      // 0..1 across Projects, Stack, Experience
+    const finalStop = smoothstep(0.84, 0.96, p);     // movement stops smoothly at final Contact screen
 
-      desiredCam.current.copy(camHome.current).lerp(CAM_APPROACH, approach);
-      desiredCam.current.lerp(CAM_TOPDOWN, topDown);
-
-      desiredLook.current.copy(lookHome.current).lerp(LOOK_APPROACH, approach);
-      desiredLook.current.lerp(LOOK_TOPDOWN, topDown);
-
-      // Gentle cursor parallax once the Home scene has settled
-      const parallaxAmount = (1 - approach) * 0.28 * intro.settle;
-      desiredCam.current.x += pointer.x * parallaxAmount;
-      desiredCam.current.y += pointer.y * parallaxAmount * 0.35;
-
-      if (moonGroup.current) {
-        const homeYaw = 0.36;
-        moonGroup.current.rotation.y = lerp(homeYaw, homeYaw + 0.45, approach);
-        moonGroup.current.rotation.x = lerp(0.14, 0.04, topDown);
-        moonGroup.current.position.y = lerp(-0.2, -0.32, approach);
-        moonGroup.current.scale.setScalar(lerp(1.0, 1.18, topDown));
-      }
-
-      if (bearOnMoon.current) {
-        // Hide bear completely until stars settle and its pixel-to-3D reveal begins
-        bearOnMoon.current.visible = intro.bearReveal > 0.004;
-        bearOnMoon.current.position.y = 0.93 + Math.sin(t * 1.5) * 0.008;
-      }
-    } else {
-      const settle = smoothstep(0.8, 0.94, p);
-      desiredCam.current.copy(CAM_COZY_ARRIVE).lerp(CAM_COZY_FINAL, settle);
-      desiredLook.current.copy(LOOK_COZY_ARRIVE).lerp(LOOK_COZY_FINAL, settle);
-
-      if (isNarrow) {
-        desiredCam.current.x = lerp(0, 0.2, settle);
-        desiredCam.current.z = 4.65;
-        desiredCam.current.y = 1.65;
-        desiredLook.current.x = 0.25;
-        desiredLook.current.y = 0.2;
-      } else {
-        desiredCam.current.x += pointer.x * 0.16;
-        desiredCam.current.y += pointer.y * 0.1;
-      }
+    // 1. Cratered Moon: stays anchored at Home, then falls away down-left once the rocket blasts off!
+    if (moonGroup.current) {
+      const moonDrop = smoothstep(0.12, 0.28, p);
+      moonGroup.current.visible = moonDrop < 0.99;
+      moonGroup.current.position.set(
+        lerp(0, -5.2, moonDrop),
+        lerp(-0.2, -4.6, moonDrop),
+        lerp(0, -2.5, moonDrop),
+      );
+      moonGroup.current.rotation.set(
+        0.14,
+        0.36 + moonDrop * 0.5,
+        0,
+      );
+      moonGroup.current.updateMatrixWorld(true);
     }
 
-    const swapped = prevInCozyRef.current !== inCozyScene;
-    prevInCozyRef.current = inCozyScene;
-    const damp = reduced.current || swapped || !intro.complete ? 1 : 0.08;
+    // 2. Retro 3D Rocket: swoops in -> catches bear -> weaves gracefully across sky -> stops & hovers on right!
+    if (rocketGroup.current) {
+      rocketGroup.current.visible = rocketArrival > 0.01;
 
+      // Launch pad beside the moon
+      const launchX = 0.85;
+      const launchY = 0.88;
+      const launchZ = 0.08;
+
+      // Sweeping flight path across Projects (right), Stack (left), Experience (right)
+      const weaveX = isNarrow
+        ? Math.sin(cruiseU * Math.PI * 2.0) * 0.35
+        : Math.sin(cruiseU * Math.PI * 2.0 + 0.35) * 1.45;
+      const weaveY = 0.92 + Math.sin(cruiseU * Math.PI * 3.0) * 0.42;
+      const weaveZ = Math.cos(cruiseU * Math.PI * 2.0) * 0.35;
+
+      // Final serene hovering position on the right (Contact info sits cleanly on the left)
+      const finalX = isNarrow ? 0.0 : 1.35;
+      const finalY = isNarrow ? 1.55 : 0.92;
+      const finalZ = 0.25;
+
+      // Combine arrival -> launch -> cruise weave -> final steady hover
+      const preX = lerp(-4.2, launchX, rocketArrival);
+      const preY = lerp(-2.6, launchY, rocketArrival);
+      const preZ = lerp(-1.2, launchZ, rocketArrival);
+
+      const flightX = lerp(weaveX, finalX, finalStop);
+      const flightY = lerp(weaveY, finalY, finalStop);
+      const flightZ = lerp(weaveZ, finalZ, finalStop);
+
+      const hoverBob = Math.sin(t * 1.9) * lerp(0.08, 0.045, finalStop);
+      const rx = lerp(preX, flightX, liftoff);
+      const ry = lerp(preY, flightY, liftoff) + hoverBob * liftoff;
+      const rz = lerp(preZ, flightZ, liftoff);
+
+      rocketGroup.current.position.set(rx, ry, rz);
+
+      // Dynamic banking pitch & roll while weaving; levels out smoothly when movement stops on final screen!
+      const bankPitch =
+        Math.cos(cruiseU * Math.PI * 3.0) * 0.16 * (1 - finalStop) +
+        Math.sin(t * 1.9) * 0.03;
+      const bankRoll =
+        -Math.cos(cruiseU * Math.PI * 2.0 + 0.35) * 0.18 * (1 - finalStop);
+      const yawAngle = lerp(0.28, lerp(-0.14, -0.32, finalStop), liftoff);
+
+      rocketGroup.current.rotation.set(
+        bankRoll * liftoff,
+        yawAngle,
+        lerp(0.32, bankPitch, liftoff),
+      );
+      rocketGroup.current.scale.setScalar(lerp(0.55, isNarrow ? 0.72 : 0.88, rocketArrival));
+      rocketGroup.current.updateMatrixWorld(true);
+
+      // Thruster intensity: flares brightly during liftoff & fast scroll, settles to calm glow at stop
+      const cruiseThrust = lerp(0.9, 0.35, finalStop) + scrollSpeedRef.current * 0.65;
+      thrustRef.current = lerp(0.25, cruiseThrust, liftoff);
+    }
+
+    // 3. Polar Bear (Single continuous 3D model on Layer 1):
+    // Sits on Moon (Home) -> leaps in parabolic arc onto Rocket saddle -> rides across sky -> hovers at Contact!
+    if (bearRoot.current && moonGroup.current && rocketGroup.current) {
+      bearRoot.current.visible = intro.bearReveal > 0.004;
+
+      // Exact preserved Home world position & orientation on top of the cratered moon
+      homeBearWorld.current
+        .set(0, 0.93 + Math.sin(t * 1.5) * 0.008, 0.05)
+        .applyMatrix4(moonGroup.current.matrixWorld);
+      bearEuler.current.set(0.14, 0.36, 0);
+      homeBearQuat.current.setFromEuler(bearEuler.current);
+
+      // Exact world position & orientation riding on top of the rocket's saddle
+      saddleWorld.current.copy(saddleOffset.current).applyMatrix4(rocketGroup.current.matrixWorld);
+      rideBearQuat.current.copy(rocketGroup.current.quaternion).multiply(rideYawQuat.current);
+
+      // Parabolic jump arc between Moon and Rocket saddle
+      const jumpArc = Math.sin(bearJump * Math.PI) * 1.15;
+      bearRoot.current.position.lerpVectors(homeBearWorld.current, saddleWorld.current, bearJump);
+      bearRoot.current.position.y += jumpArc;
+      bearRoot.current.quaternion.slerpQuaternions(
+        homeBearQuat.current,
+        rideBearQuat.current,
+        bearJump,
+      );
+
+      // Smoothly scale from Home moon scale (1.15) to snug rocket-rider scale (0.76)
+      const riderScale = isNarrow ? 0.62 : 0.76;
+      bearRoot.current.scale.setScalar(lerp(1.15, riderScale, bearJump));
+    }
+
+    // 4. Camera framing: Preserved Home bottom-left -> cinematic flight tracking -> serene final Contact shot
+    desiredCam.current.copy(camHome.current).lerp(CAM_FLIGHT, liftoff);
+    desiredCam.current.lerp(CAM_FINAL, finalStop);
+
+    desiredLook.current.copy(lookHome.current).lerp(LOOK_FLIGHT, liftoff);
+    desiredLook.current.lerp(LOOK_FINAL, finalStop);
+
+    if (isNarrow && liftoff > 0.1) {
+      desiredCam.current.x = lerp(desiredCam.current.x, 0, liftoff);
+      desiredCam.current.z = lerp(desiredCam.current.z, 6.2, liftoff);
+      desiredLook.current.x = lerp(desiredLook.current.x, 0, liftoff);
+    }
+
+    const parallaxScale = lerp(0.28, 0.2, liftoff) * intro.settle;
+    desiredCam.current.x += pointer.x * parallaxScale;
+    desiredCam.current.y += pointer.y * parallaxScale * 0.35;
+
+    const damp = reduced.current || !intro.complete ? 1 : 0.08;
     camera.position.lerp(desiredCam.current, damp);
     look.current.lerp(desiredLook.current, damp);
     camera.lookAt(look.current);
-
-    const warmMix = smoothstep(0.8, 0.93, p);
-    if (ambientRef.current) {
-      ambientRef.current.color.copy(COLOR_AMB_SPACE).lerp(COLOR_AMB_WARM, warmMix);
-      ambientRef.current.intensity = lerp(0.58, 0.72, warmMix);
-    }
-    if (dirLightRef.current) {
-      dirLightRef.current.color.copy(COLOR_KEY_SPACE).lerp(COLOR_KEY_WARM, warmMix);
-      dirLightRef.current.intensity = lerp(1.45, 1.3, warmMix);
-    }
   });
 
   return (
     <>
-      <fog attach="fog" args={["#070411", 6.5, 17]} />
+      <fog attach="fog" args={["#070411", 8, 22]} />
       <Nebula progressRef={progressRef} />
 
       <group ref={lightsGroup}>
-        <ambientLight ref={ambientRef} intensity={0.58} color="#d6ccff" />
+        <ambientLight intensity={0.62} color="#d6ccff" />
         <directionalLight
-          ref={dirLightRef}
           position={[4.2, 6.2, 4.2]}
           intensity={1.45}
           color="#fff2dc"
@@ -689,54 +815,52 @@ function SceneRig({
           shadow-mapSize-height={1024}
         />
         <pointLight position={[-3.4, 3.6, -2.6]} intensity={1.2} color="#9eb4ff" />
-        <pointLight position={[0, -2.2, 2.8]} intensity={0.28} color="#c5b4ff" />
+        <pointLight position={[0, -2.2, 2.8]} intensity={0.3} color="#c5b4ff" />
       </group>
 
-      <Stars introRef={introRef} />
+      {/* Preserved orbiting -> dotted Home starfield */}
+      <Stars introRef={introRef} progressRef={progressRef} />
 
-      {/* Home & Scene 1: Preserved Moon (Layer 0) + Polar Bear (Layer 1) */}
+      {/* High-speed warp stars streaming backward during rocket flight & final Contact stop */}
+      <WarpStars progressRef={progressRef} scrollSpeedRef={scrollSpeedRef} />
+
+      {/* Preserved Home Cratered Moon (Layer 0) */}
       <group ref={moonGroup}>
         <Moon introRef={introRef} />
-        <group
-          ref={bearOnMoon}
-          position={[0, 0.93, 0.05]}
-          scale={1.15}
-          visible={false}
-          onPointerOver={(e) => {
-            e.stopPropagation();
-            document.body.style.cursor = "pointer";
-          }}
-          onPointerOut={() => {
-            document.body.style.cursor = "auto";
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            triggerBearPixelBurst(e.clientX, e.clientY);
-          }}
-        >
-          <Bear progressRef={progressRef} walkingRef={walkingRef} mode="sit" />
-        </group>
       </group>
 
-      {/* Scene 5 & 6: Cozy 3D Floating Home Sanctuary + Relaxing Bear */}
-      <group ref={cozyGroup} visible={false}>
-        <CozyHome
-          progressRef={progressRef}
-          walkingRef={walkingRef}
-          onBearClick={triggerBearPixelBurst}
-        />
+      {/* Retro 3D Space Rocket (Layer 0) */}
+      <group ref={rocketGroup} visible={false}>
+        <Rocket thrustRef={thrustRef} />
+      </group>
+
+      {/* Single continuous Polar Bear (Layer 1 — isolated intro & click pixelation everywhere!) */}
+      <group
+        ref={bearRoot}
+        visible={false}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = "auto";
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          triggerBearPixelBurst(e.clientX, e.clientY);
+        }}
+      >
+        <Bear progressRef={progressRef} walkingRef={walkingRef} mode="sit" />
       </group>
     </>
   );
 }
 
 /**
- * Dual-pass compositing pipeline:
- * - During intro reveal: renders Layer 0 (background, stars, moon) completely unpixelated,
- *   renders Layer 1 (ONLY the Bear) into an isolated transparent buffer, and applies
- *   progressive large-square-pixel -> smooth 3D pixelation strictly to the Bear!
- * - Once settled on Home: renders crisp full-res 3D (smooth bear, cratered moon, stars, dithered nebula).
- * - During Scene 1 & Scene 5 scroll transitions: smoothly pixelates/depixelates into & out of the Pixel RPG World.
+ * Permanent 4px retro 3D pixelation pass with Layer 1 Bear isolation:
+ * - Intro reveal: Bear materializes 52px -> 4px strictly on Layer 1
+ * - Throughout the entire site: crisp permanent 4px retro 3D pixelation
+ * - Bear click burst: localized 40px -> 4px clipped strictly inside the Bear's silhouette
  */
 function ProgressivePixelationEffect({
   progressRef,
@@ -758,7 +882,7 @@ function ProgressivePixelationEffect({
   } | null>(null);
 
   useEffect(() => {
-    const envOpts: THREE.RenderTargetOptions = {
+    const rtOpts: THREE.RenderTargetOptions = {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       format: THREE.RGBAFormat,
@@ -767,19 +891,10 @@ function ProgressivePixelationEffect({
       stencilBuffer: false,
     };
 
-    const bearOpts: THREE.RenderTargetOptions = {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      format: THREE.RGBAFormat,
-      type: THREE.HalfFloatType,
-      depthBuffer: true,
-      stencilBuffer: false,
-    };
-
-    const envTarget = new THREE.WebGLRenderTarget(1, 1, envOpts);
+    const envTarget = new THREE.WebGLRenderTarget(1, 1, rtOpts);
     envTarget.texture.generateMipmaps = false;
 
-    const bearTarget = new THREE.WebGLRenderTarget(1, 1, bearOpts);
+    const bearTarget = new THREE.WebGLRenderTarget(1, 1, rtOpts);
     bearTarget.texture.generateMipmaps = false;
 
     const mat = new THREE.ShaderMaterial({
@@ -795,6 +910,7 @@ function ProgressivePixelationEffect({
         uClickUv: { value: new THREE.Vector2(0.5, 0.5) },
         uClickStrength: { value: 0.0 },
         uClickRadius: { value: 0.0 },
+        uBlackout: { value: 0.0 },
       },
       vertexShader: pixelationVertex,
       fragmentShader: pixelationFragment,
@@ -842,7 +958,6 @@ function ProgressivePixelationEffect({
     const intro = introRef.current;
     const burst = clickBurstRef.current;
 
-    // Advance localized bear-click pixelation ripple
     if (burst.active) {
       burst.age += Math.min(0.05, delta);
       if (burst.age >= CLICK_BURST_DURATION) {
@@ -851,7 +966,6 @@ function ProgressivePixelationEffect({
         post.material.uniforms.uClickRadius.value = 0.0;
       } else {
         const t = burst.age / CLICK_BURST_DURATION;
-        // Fast pop into chunky load-phase pixels, then smooth resolve back to 4px
         const strength = 1.0 - smoothstep(0.08, 1.0, t);
         const expand = smoothstep(0.0, 0.14, t);
         const shrink = 1.0 - smoothstep(0.65, 1.0, t);
@@ -864,39 +978,16 @@ function ProgressivePixelationEffect({
       post.material.uniforms.uClickRadius.value = 0.0;
     }
 
-    // Pause WebGL rendering while behind the opaque Pixel-Art RPG World
-    if (p > 0.27 && p < 0.76) {
-      return;
-    }
-
     const bearIntroActive = !intro.complete && p < 0.05;
 
-    // Permanent 4px retro pixelation across the whole 3D screen (moon, bg, stars, bear);
-    // ramps up to 9.5px during Scene 1/5 scroll bridge into the Pixel-Art RPG World.
-    let envPixelSize = BEAR_PIXEL_SIZE;
-    let quantize = 0.0;
-
-    if (!bearIntroActive) {
-      if (p < 0.5) {
-        const descentPix = smoothstep(0.08, 0.22, p);
-        envPixelSize = lerp(BEAR_PIXEL_SIZE, 9.5, descentPix);
-        quantize = descentPix;
-      } else {
-        const depix = smoothstep(0.81, 0.92, p);
-        envPixelSize = lerp(9.5, BEAR_PIXEL_SIZE, depix);
-        quantize = 1.0 - depix;
-      }
-    }
-
-    // ALWAYS isolate Layer 0 (unpixelated bg, stars, moon, house) from Layer 1 (permanently pixelated Bear!)
-    // PASS 1: Environment ONLY (Layer 0)
+    // PASS 1: Environment ONLY (Layer 0 — cosmic sky, stars, warp streaks, moon, rocket)
     camera.layers.set(0);
     gl.setRenderTarget(post.envTarget);
     gl.setClearColor(CLEAR_ENV_COLOR, 1);
     gl.clear();
     gl.render(scene, camera);
 
-    // PASS 2: Bear ONLY (Layer 1) onto transparent alpha buffer
+    // PASS 2: Bear ONLY (Layer 1 — isolated for intro reveal & click burst)
     const showBear = !bearIntroActive || intro.bearReveal > 0.004;
     if (showBear) {
       camera.layers.set(1);
@@ -906,18 +997,16 @@ function ProgressivePixelationEffect({
       gl.render(scene, camera);
     }
 
-    // Restore both layers
     camera.layers.enable(0);
     camera.layers.enable(1);
 
-    const bearBasePixel = bearIntroActive
-      ? intro.bearPixelSize
-      : Math.max(BEAR_PIXEL_SIZE, envPixelSize);
-
-    post.material.uniforms.uPixelSize.value = envPixelSize;
-    post.material.uniforms.uQuantize.value = quantize;
+    post.material.uniforms.uPixelSize.value = BEAR_PIXEL_SIZE;
+    post.material.uniforms.uQuantize.value = 0.0;
+    post.material.uniforms.uBlackout.value = 0.0;
     post.material.uniforms.uBearActive.value = showBear ? 1.0 : 0.0;
-    post.material.uniforms.uBearPixelSize.value = bearBasePixel;
+    post.material.uniforms.uBearPixelSize.value = bearIntroActive
+      ? intro.bearPixelSize
+      : BEAR_PIXEL_SIZE;
     post.material.uniforms.uBearOpacity.value = bearIntroActive
       ? smoothstep(0.0, 0.2, intro.bearReveal)
       : 1.0;
@@ -932,8 +1021,6 @@ function ProgressivePixelationEffect({
 
 export default function PortfolioScene({
   progressRef,
-  activeProjectRef,
-  onProjectHover,
   onIntroProgress,
   onIntroComplete,
 }: SceneProps) {
@@ -968,8 +1055,6 @@ export default function PortfolioScene({
       <Suspense fallback={null}>
         <SceneRig
           progressRef={progressRef}
-          activeProjectRef={activeProjectRef}
-          onProjectHover={onProjectHover}
           onIntroProgress={onIntroProgress}
           onIntroComplete={onIntroComplete}
           introRef={introRef}

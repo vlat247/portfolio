@@ -7,7 +7,7 @@ import * as THREE from "three";
 type ProgressRef = React.MutableRefObject<number>;
 type WalkingRef = React.MutableRefObject<boolean>;
 
-type BearMode = "sit" | "walk" | "rest" | "relax";
+type BearMode = "sit" | "walk" | "rest" | "relax" | "ride";
 
 type BearRefs = {
   group?: Ref<THREE.Group>;
@@ -39,6 +39,10 @@ function beatHit(t: number, bpm = 94): number {
 
 const PARTICLE_FILL = "#0b0914";
 const PARTICLE_BORDER = "#f6f8fc";
+const SCARF_RED = "#c92032";
+const SCARF_RED_BRIGHT = "#de2b3e";
+const SCARF_CREAM = "#f7f3ea";
+const SCARF_GOLD = "#f3c64f";
 
 type HeadphoneParticleSpec = {
   side: -1 | 1;
@@ -58,6 +62,161 @@ const HEADPHONE_PARTICLES: HeadphoneParticleSpec[] = [
   { side: 1, offset: 0.25, speed: 0.43, driftX: 0.44, driftY: 0.44, driftZ: 0.05, isNote: true },
   { side: 1, offset: 0.76, speed: 0.45, driftX: 0.38, driftY: 0.34, driftZ: -0.04, isNote: false },
 ];
+
+/**
+ * Cozy festive New Year scarf wrapped snugly around the bear's neck,
+ * featuring crimson-red & winter-white/gold knit stripes, a front knot,
+ * and two gently bouncing/fluttering fringed tails.
+ */
+function NewYearScarf({
+  bpm = 94,
+  flying = false,
+}: {
+  bpm?: number;
+  flying?: boolean;
+}) {
+  const longTailRef = useRef<THREE.Group>(null);
+  const shortTailRef = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    const hit = beatHit(t, bpm);
+    const breeze = Math.sin(t * (flying ? 11.5 : 2.1)) * (flying ? 0.14 : 0.035);
+
+    if (longTailRef.current) {
+      // When riding the rocket, scarf tails stream dramatically backward in the cosmic wind!
+      longTailRef.current.rotation.x = flying
+        ? 0.85 + Math.sin(t * 14) * 0.14
+        : -0.36 - hit * 0.065;
+      longTailRef.current.rotation.z = flying ? -0.45 + breeze : -0.14 + breeze;
+    }
+    if (shortTailRef.current) {
+      shortTailRef.current.rotation.x = flying
+        ? 0.72 + Math.cos(t * 13) * 0.12
+        : -0.28 - hit * 0.05;
+      shortTailRef.current.rotation.z = flying ? -0.62 - breeze : -0.38 - breeze * 1.1;
+    }
+  });
+
+  return (
+    <group position={[0, 0.84, 0.015]}>
+      {/* Main chunky wrapped scarf collar */}
+      <mesh
+        castShadow
+        receiveShadow
+        rotation={[Math.PI / 2 + 0.08, 0, 0]}
+        scale={[1.02, 1.1, 1.0]}
+      >
+        <torusGeometry args={[0.215, 0.06, 10, 28]} />
+        <meshStandardMaterial color={SCARF_RED} roughness={0.92} />
+      </mesh>
+
+      {/* Upper cozy folded wrap */}
+      <mesh
+        castShadow
+        receiveShadow
+        position={[0, 0.044, 0.008]}
+        rotation={[Math.PI / 2 - 0.06, 0, 0.05]}
+        scale={[1.0, 1.08, 1.0]}
+      >
+        <torusGeometry args={[0.2, 0.048, 10, 28]} />
+        <meshStandardMaterial color={SCARF_RED_BRIGHT} roughness={0.92} />
+      </mesh>
+
+      {/* Winter-white & gold New Year stripe bands wrapped around the collar */}
+      {[0.35, 1.35, 2.35, 3.7, 5.15].map((angle, idx) => (
+        <mesh
+          key={`collar-stripe-${idx}`}
+          position={[
+            Math.cos(angle) * 0.214,
+            0.018,
+            Math.sin(angle) * 0.23,
+          ]}
+          rotation={[0, -angle, 0.15]}
+          castShadow
+        >
+          <boxGeometry args={[0.04, 0.125, 0.032]} />
+          <meshStandardMaterial
+            color={idx % 2 === 0 ? SCARF_CREAM : SCARF_GOLD}
+            roughness={0.88}
+          />
+        </mesh>
+      ))}
+
+      {/* Cozy front scarf knot */}
+      <mesh
+        castShadow
+        position={[0.095, -0.008, 0.225]}
+        scale={[1.12, 0.92, 0.88]}
+      >
+        <sphereGeometry args={[0.068, 10, 8]} />
+        <meshStandardMaterial color={SCARF_RED_BRIGHT} roughness={0.92} />
+      </mesh>
+
+      {/* Long front draped scarf tail with winter-white & gold holiday stripes + fringe */}
+      <group
+        ref={longTailRef}
+        position={[0.105, -0.02, 0.24]}
+        rotation={[-0.36, 0.12, -0.14]}
+      >
+        {/* Main red fabric tail */}
+        <mesh castShadow position={[0, -0.155, 0]}>
+          <boxGeometry args={[0.118, 0.31, 0.036]} />
+          <meshStandardMaterial color={SCARF_RED} roughness={0.92} />
+        </mesh>
+        {/* Festive cream & gold horizontal knit stripes */}
+        <mesh position={[0, -0.095, 0.002]}>
+          <boxGeometry args={[0.122, 0.032, 0.038]} />
+          <meshStandardMaterial color={SCARF_CREAM} roughness={0.88} />
+        </mesh>
+        <mesh position={[0, -0.195, 0.002]}>
+          <boxGeometry args={[0.122, 0.024, 0.038]} />
+          <meshStandardMaterial color={SCARF_GOLD} roughness={0.85} />
+        </mesh>
+        <mesh position={[0, -0.255, 0.002]}>
+          <boxGeometry args={[0.122, 0.034, 0.038]} />
+          <meshStandardMaterial color={SCARF_CREAM} roughness={0.88} />
+        </mesh>
+        {/* Fringe tassels at hem */}
+        {[-0.04, 0, 0.04].map((fx, idx) => (
+          <mesh key={`long-fringe-${idx}`} position={[fx, -0.338, 0]}>
+            <boxGeometry args={[0.018, 0.062, 0.02]} />
+            <meshStandardMaterial
+              color={idx === 1 ? SCARF_GOLD : SCARF_CREAM}
+              roughness={0.9}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Shorter secondary scarf tail angled casually to the side */}
+      <group
+        ref={shortTailRef}
+        position={[0.155, -0.025, 0.195]}
+        rotation={[-0.28, 0.35, -0.38]}
+      >
+        <mesh castShadow position={[0, -0.115, 0]}>
+          <boxGeometry args={[0.098, 0.22, 0.032]} />
+          <meshStandardMaterial color={SCARF_RED_BRIGHT} roughness={0.92} />
+        </mesh>
+        <mesh position={[0, -0.145, 0.002]}>
+          <boxGeometry args={[0.102, 0.028, 0.034]} />
+          <meshStandardMaterial color={SCARF_CREAM} roughness={0.88} />
+        </mesh>
+        <mesh position={[0, -0.19, 0.002]}>
+          <boxGeometry args={[0.102, 0.02, 0.034]} />
+          <meshStandardMaterial color={SCARF_GOLD} roughness={0.85} />
+        </mesh>
+        {[-0.028, 0.028].map((fx, idx) => (
+          <mesh key={`short-fringe-${idx}`} position={[fx, -0.248, 0]}>
+            <boxGeometry args={[0.018, 0.052, 0.018]} />
+            <meshStandardMaterial color={SCARF_CREAM} roughness={0.9} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
 
 /**
  * Pooled glowing musical notes & stardust sparks floating out of both headphone ear cups
@@ -427,6 +586,9 @@ function BearModel({
           <meshStandardMaterial color={FUR} roughness={0.9} />
         </mesh>
 
+        {/* Festive crimson, cream & gold New Year scarf wrapped around the neck */}
+        <NewYearScarf bpm={mode === "relax" ? 78 : 94} flying={mode === "ride"} />
+
         {/* Compact, sleek polar-bear head */}
         <group ref={head} position={[0, 1.03, 0.07]} rotation={[0.04, 0, -0.03]}>
           {/* Slightly elongated cranium */}
@@ -584,7 +746,7 @@ function BearModel({
 
             {/* Glowing musical notes & sound particles floating out of both ear cups */}
             <HeadphoneParticles
-              enabled={mode === "sit" || mode === "relax"}
+              enabled={mode === "sit" || mode === "relax" || mode === "ride"}
               bpm={mode === "relax" ? 78 : 94}
             />
           </group>
@@ -726,55 +888,63 @@ export function Bear({
     const p = progressRef.current;
 
     if (mode === "sit") {
-      // Scene 1 (0.07 -> 0.19): smooth cinematic sit -> stand transition on the moon
-      const stand = smoothstep(0.07, 0.19, p);
-      const stepPhase = smoothstep(0.16, 0.24, p);
-      const stepSwing = stepPhase * Math.sin(t * 6.5) * 0.35;
-      walkingRef.current = stand > 0.5;
-
-      // 94 BPM lo-fi / hip-hop beat groove while seated (smoothly fades out as bear stands)
-      const vibe = 1 - stand;
+      // Preserved Home vibin' sit -> playful leap crouch & jump onto the rocket (0.04 -> 0.16)
+      const crouch = smoothstep(0.04, 0.085, p) * (1 - smoothstep(0.085, 0.13, p));
+      const airborne = smoothstep(0.075, 0.13, p) * (1 - smoothstep(0.14, 0.18, p));
+      const riding = smoothstep(0.14, 0.185, p);
+      // Reduce seated bounce once launching, then return to a chill head-nod vibe when cruising / stopped
+      const vibe = 1 - smoothstep(0.05, 0.12, p) + smoothstep(0.18, 0.24, p) * 0.85;
       const bpm = 94;
       const hit = beatHit(t, bpm);
       const hitLag = beatHit(Math.max(0, t - 0.055), bpm);
-      const halfBeatWave = Math.sin((t * bpm * Math.PI) / 60); // alternates L/R every beat
+      const halfBeatWave = Math.sin((t * bpm * Math.PI) / 60);
       const barWave = Math.sin((t * bpm * Math.PI) / 120);
+      walkingRef.current = riding > 0.5;
 
       if (group.current) {
-        const beatBounce = hit * 0.018 * vibe;
-        const stepBob = stepPhase * Math.abs(Math.sin(t * 6.5)) * 0.025;
-        // Raise smoothly as legs rotate down underneath the bear
-        group.current.position.y = beatBounce + lerp(0, 0.34, stand) + stepBob;
-        group.current.rotation.x = 0;
+        const beatBounce = hit * 0.018 * vibe * (1 - airborne);
+        group.current.position.y = beatBounce - crouch * 0.09 + airborne * 0.06;
+        // Lean forward aerodynamically while riding the rocket (and relax slightly at final stop)
+        const finalRelax = smoothstep(0.86, 0.96, p);
+        group.current.rotation.x = lerp(0, lerp(0.18, 0.04, finalRelax), riding);
         group.current.position.z = 0;
       }
 
       if (torso.current) {
         const grooveNod = hitLag * 0.055 * vibe;
         const grooveSway = halfBeatWave * 0.042 * vibe;
-        torso.current.rotation.x = lerp(-0.06, 0.04, stand) + grooveNod;
+        torso.current.rotation.x = lerp(-0.06, 0.1, riding) + crouch * 0.22 + grooveNod;
         torso.current.rotation.z = grooveSway;
       }
 
       if (head.current) {
-        // Snappy down-nod on every beat + relaxed side-to-side head sway
-        head.current.rotation.x = 0.03 + hit * 0.155 * vibe + Math.sin(t * 1.4) * 0.02;
+        head.current.rotation.x =
+          0.03 + hit * 0.155 * vibe + Math.sin(t * 1.4) * 0.02 - riding * 0.08;
         head.current.rotation.y = barWave * 0.11 * vibe + Math.sin(t * 0.55) * 0.04;
         head.current.rotation.z = -0.02 + halfBeatWave * 0.075 * vibe;
       }
 
-      // Alternating paw/foot tap on the beat!
       const oddBeatTap = Math.max(0, halfBeatWave) * hit * 0.09 * vibe;
       const evenBeatTap = Math.max(0, -halfBeatWave) * hit * 0.09 * vibe;
-      if (leftLegYaw.current) leftLegYaw.current.rotation.y = lerp(-0.56, 0, stand);
-      if (rightLegYaw.current) rightLegYaw.current.rotation.y = lerp(0.56, 0, stand);
-      if (leftLeg.current) leftLeg.current.rotation.x = lerp(-1.42 + oddBeatTap, stepSwing, stand);
-      if (rightLeg.current) rightLeg.current.rotation.x = lerp(-1.42 + evenBeatTap, -stepSwing, stand);
+      // Legs straddle the rocket fuselage snugly when riding
+      if (leftLegYaw.current) {
+        leftLegYaw.current.rotation.y = lerp(-0.56, -0.72, riding);
+      }
+      if (rightLegYaw.current) {
+        rightLegYaw.current.rotation.y = lerp(0.56, 0.72, riding);
+      }
+      if (leftLeg.current) {
+        leftLeg.current.rotation.x = lerp(-1.42 + oddBeatTap, -0.68 + airborne * 0.35, riding + airborne * 0.5);
+      }
+      if (rightLeg.current) {
+        rightLeg.current.rotation.x = lerp(-1.42 + evenBeatTap, -0.68 - airborne * 0.25, riding + airborne * 0.5);
+      }
+      // Arms reach slightly forward to hold onto the rocket while flying
       if (leftArm.current) {
-        leftArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, 0.25 - stepSwing * 0.5, stand);
+        leftArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, -0.22 - airborne * 0.4, riding + airborne * 0.5);
       }
       if (rightArm.current) {
-        rightArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, 0.25 + stepSwing * 0.5, stand);
+        rightArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, -0.22 - airborne * 0.4, riding + airborne * 0.5);
       }
       return;
     }

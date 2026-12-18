@@ -11,6 +11,7 @@ uniform float uBearOpacity;     // 0.0 -> 1.0 fade-in during intro; 1.0 on click
 uniform vec2 uClickUv;          // Screen UV of last click on the bear
 uniform float uClickStrength;   // 1.0 -> 0.0 decaying intensity of localized bear-only click pixelation
 uniform float uClickRadius;     // Aspect-corrected radius of the small pixelated patch on the bear
+uniform float uBlackout;        // 0.0 -> 1.0 dramatic blackout veil during fast spin -> pixel game warp
 varying vec2 vUv;
 
 float cellHash(vec2 p) {
@@ -90,6 +91,12 @@ void main() {
     bearRgb += vec3(0.18, 0.14, 0.34) * max(introShimmer, clickShimmer);
 
     outRgb = mix(outRgb, bearRgb, clamp(alpha, 0.0, 1.0));
+  }
+
+  // Dramatic stepped pixel-blackout transition into the RPG game (like GBC area warp)
+  if (uBlackout > 0.001) {
+    float blackoutFade = smoothstep(0.0, 1.0, uBlackout);
+    outRgb = mix(outRgb, vec3(0.002, 0.001, 0.005), blackoutFade);
   }
 
   gl_FragColor = vec4(outRgb, 1.0);

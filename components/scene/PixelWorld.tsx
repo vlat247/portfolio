@@ -14,20 +14,10 @@ export type PixelWorldProps = {
 
 type Vec2 = { x: number; y: number };
 
-type IslandSpec = {
-  cx: number;
-  cy: number;
-  rx: number;
-  ry: number;
-  hasWater?: boolean;
-  waterOffset?: Vec2;
-  projectIndex?: number;
-  isHome?: boolean;
-  isStart?: boolean;
-};
-
 type LandmarkNode = {
   project: Project;
+  index: number;
+  side: -1 | 1; // -1 = left side of path, +1 = right side
   x: number;
   y: number;
   roadX: number;
@@ -35,33 +25,16 @@ type LandmarkNode = {
   u: number;
 };
 
-type StarSpec = {
-  x: number;
-  y: number;
-  parallax: number;
-  phase: number;
-  size: number;
-  color: string;
-};
-
-type FireflySpec = {
-  x: number;
-  y: number;
-  phase: number;
-  speed: number;
-  color: string;
-};
-
-const PIXEL_ENTER_START = 0.19;
-const PIXEL_ENTER_END = 0.25;
-const PIXEL_EXIT_START = 0.79;
-const PIXEL_EXIT_END = 0.855;
+const PIXEL_ENTER_START = 0.205;
+const PIXEL_ENTER_END = 0.265;
+const PIXEL_EXIT_START = 0.785;
+const PIXEL_EXIT_END = 0.84;
 
 /** Compute global scroll progress [0..1] corresponding to a given project index. */
 export function getProjectScrollProgress(index: number, total: number): number {
   if (total <= 0) return 0.5;
-  const uStart = 0.18;
-  const uEnd = 0.79;
+  const uStart = 0.19;
+  const uEnd = 0.8;
   const u = total === 1 ? 0.5 : uStart + (index / (total - 1)) * (uEnd - uStart);
   return PIXEL_ENTER_END + u * (PIXEL_EXIT_START - PIXEL_ENTER_END);
 }
@@ -89,27 +62,23 @@ function seededRandom(seed: number) {
   };
 }
 
-/**
- * Nonlinear road progress curve that gently slows the bear down as it passes
- * each project landmark so discovery feels deliberate and unhurried.
- */
+/** Gently ease road walking speed near each project stop so discovery feels deliberate. */
 function easeRoadWithStops(rawU: number, stopUs: number[]): number {
   let u = clamp01(rawU);
   for (let i = 0; i < stopUs.length; i++) {
     const center = stopUs[i];
     const diff = u - center;
-    const width = 0.065;
+    const width = 0.068;
     if (Math.abs(diff) < width) {
-      const n = diff / width; // -1..1
-      // Gently compress slope near center (cubic plateau blend)
-      const slowed = n * 0.55 + n * n * n * 0.45;
+      const n = diff / width;
+      const slowed = n * 0.52 + n * n * n * 0.48;
       u = center + slowed * width;
     }
   }
   return clamp01(u);
 }
 
-/** Draw a crisp integer pixel rectangle */
+/** Crisp integer pixel rect */
 function px(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -122,7 +91,7 @@ function px(
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-/** Draw a pixel-stepped ellipse (for islands, craters, ponds, soft glow pools) */
+/** Crisp pixel-stepped ellipse */
 function pixelEllipse(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -144,47 +113,68 @@ function pixelEllipse(
   }
 }
 
-/** Draw a Pokémon-style cosmic pine / lunar tree */
-function drawPixelTree(
+/** Central meandering vertical lunar trail X offset */
+function pathCenterX(y: number): number {
+  return Math.sin(y * 0.013) * 18 + Math.cos(y * 0.0065) * 9;
+}
+
+/** Draw a chunky GBC-outlined lunar crater recessed into the deserted asteroid surface */
+function drawCrater(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  time: number,
-  seed: number,
-  variant: number,
+  rx: number,
+  ry: number,
 ) {
-  const sway = Math.round(Math.sin(time * 1.8 + seed) * 0.7);
   const bx = Math.round(x);
   const by = Math.round(y);
-
-  // Ground shadow
-  pixelEllipse(ctx, bx, by + 1, 7, 3, "rgba(10, 6, 22, 0.5)");
-
-  // Trunk
-  px(ctx, bx - 2, by - 5, 4, 6, "#3a2847");
-  px(ctx, bx - 1, by - 5, 2, 5, "#563b69");
-
-  const dark = variant === 0 ? "#1f2a52" : "#2d1f54";
-  const mid = variant === 0 ? "#31447a" : "#4b3482";
-  const lit = variant === 0 ? "#4f6ca8" : "#7857b8";
-  const glow = variant === 0 ? "#93c5fd" : "#d8b4fe";
-
-  // Layered pixel canopy
-  px(ctx, bx - 7 + sway, by - 10, 14, 5, dark);
-  px(ctx, bx - 6 + sway, by - 11, 12, 4, mid);
-  px(ctx, bx - 5 + sway, by - 15, 10, 5, mid);
-  px(ctx, bx - 4 + sway, by - 16, 8, 3, lit);
-  px(ctx, bx - 3 + sway, by - 19, 6, 4, lit);
-  px(ctx, bx - 1 + sway, by - 21, 3, 2, glow);
-
-  // Tiny twinkling stardust blossom on tree
-  if (Math.sin(time * 2.5 + seed * 3) > 0.25) {
-    px(ctx, bx + 2 + sway, by - 13, 1, 1, glow);
-    px(ctx, bx - 3 + sway, by - 9, 1, 1, "#fde68a");
-  }
+  // Subtle sunlit upper rim
+  pixelEllipse(ctx, bx, by - 1, rx + 2, ry + 1, "#858ec9");
+  // Bold dark GBC rim edge
+  pixelEllipse(ctx, bx, by, rx + 1, ry + 1, "#1b1d3d");
+  // Outer bowl slope
+  pixelEllipse(ctx, bx, by + 1, rx, ry, "#353b70");
+  // Deep shadowed pit floor
+  pixelEllipse(ctx, bx + 1, by + 2, Math.max(2, rx - 3), Math.max(1, ry - 2), "#21254d");
 }
 
-/** Draw a glowing lunar crystal cluster */
+/** Draw a chunky GBC-outlined lunar boulder / jagged asteroid rock */
+function drawLunarRock(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+) {
+  const bx = Math.round(x);
+  const by = Math.round(y);
+  const w = Math.round(10 * size);
+  const h = Math.round(7 * size);
+
+  // Drop shadow
+  pixelEllipse(ctx, bx + 1, by + 2, Math.round(w * 0.55), Math.max(2, Math.round(h * 0.35)), "#0a0817");
+  // Black GBC outline
+  px(ctx, bx - w / 2 - 1, by - h, w + 2, h + 2, "#06040d");
+  px(ctx, bx - w / 2 + 1, by - h - 2, Math.max(2, w - 2), 2, "#06040d");
+  // Shaded lunar stone body
+  px(ctx, bx - w / 2, by - h + 1, w, h, "#3a4075");
+  px(ctx, bx - w / 2 + 1, by - h - 1, Math.max(2, w - 2), Math.max(2, h - 1), "#6b74b5");
+  px(ctx, bx - w / 2 + 2, by - h - 1, Math.max(2, Math.round(w * 0.45)), 2, "#a9b2eb");
+}
+
+/** Draw a weathered GBC stone marker / signpost beside each Work junction */
+function drawStoneMarker(ctx: CanvasRenderingContext2D, x: number, y: number, accent: string) {
+  const bx = Math.round(x);
+  const by = Math.round(y);
+  pixelEllipse(ctx, bx, by + 1, 5, 2, "#0a0817");
+  px(ctx, bx - 5, by - 11, 10, 12, "#06040d");
+  px(ctx, bx - 4, by - 10, 8, 10, "#464c82");
+  px(ctx, bx - 3, by - 9, 6, 7, "#767fba");
+  px(ctx, bx - 2, by - 7, 4, 1, "#06040d");
+  px(ctx, bx - 2, by - 5, 3, 1, "#06040d");
+  px(ctx, bx + 1, by - 9, 2, 1, accent);
+}
+
+/** Draw a glowing crystal shard jutting out of the asteroid rock */
 function drawCrystal(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -197,45 +187,19 @@ function drawCrystal(
   const by = Math.round(y);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + seed);
 
-  // Soft pixel glow pool
   ctx.save();
-  ctx.globalAlpha = 0.16 + pulse * 0.12;
-  pixelEllipse(ctx, bx, by - 3, 9, 5, color);
+  ctx.globalAlpha = 0.14 + pulse * 0.1;
+  pixelEllipse(ctx, bx, by - 2, 8, 4, color);
   ctx.restore();
 
-  px(ctx, bx - 1, by - 8, 3, 8, color);
-  px(ctx, bx, by - 10, 1, 2, "#ffffff");
-  px(ctx, bx - 4, by - 5, 2, 5, color);
-  px(ctx, bx + 3, by - 4, 2, 4, color);
-  px(ctx, bx, by - 7, 1, 4, "#ffffff");
-}
-
-/** Draw a warm cosmic streetlamp along the road */
-function drawLamp(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, seed: number) {
-  const bx = Math.round(x);
-  const by = Math.round(y);
-  const flicker = 0.85 + Math.sin(time * 5 + seed) * 0.12;
-
-  // Glow halo
-  ctx.save();
-  ctx.globalAlpha = 0.14 * flicker;
-  pixelEllipse(ctx, bx, by - 13, 12, 9, "#fcd34d");
-  ctx.globalAlpha = 0.24 * flicker;
-  pixelEllipse(ctx, bx, by - 13, 6, 5, "#fef08a");
-  ctx.restore();
-
-  // Ground shadow + post
-  px(ctx, bx - 2, by, 4, 2, "rgba(10,6,22,0.45)");
-  px(ctx, bx - 1, by - 12, 2, 12, "#464266");
-  px(ctx, bx - 2, by - 13, 4, 1, "#6b6594");
-  // Lantern glass
-  px(ctx, bx - 1, by - 15, 2, 2, "#fef08a");
-  px(ctx, bx - 2, by - 16, 4, 1, "#383454");
+  px(ctx, bx - 2, by - 8, 5, 9, "#06040d");
+  px(ctx, bx - 1, by - 7, 3, 7, color);
+  px(ctx, bx, by - 9, 1, 3, "#ffffff");
 }
 
 /**
- * Draw one of the 4 distinct pixel-art RPG project landmarks (or reusable type):
- * lab | workshop | observatory | facility
+ * Draw a clean, deserted-asteroid Monolith / Beacon Waypoint for a Work destination
+ * (no houses — sleek GBC-outlined lunar stone monolith with glowing project core & starlight beacon).
  */
 export function drawPixelLandmark(
   ctx: CanvasRenderingContext2D,
@@ -248,202 +212,82 @@ export function drawPixelLandmark(
 ) {
   const bx = Math.round(x);
   const by = Math.round(y);
-  const pulse = 0.5 + 0.5 * Math.sin(time * 3.2);
+  const pulse = 0.5 + 0.5 * Math.sin(time * 3.0);
+  const floatY = Math.round(Math.sin(time * 2.4) * 1.6);
 
-  // Soft accent ground aura when approached / hovered
+  // Recessed lunar discovery pad + soft glowing ring
+  pixelEllipse(ctx, bx, by + 2, 22, 9, "#1c1f40");
+  pixelEllipse(ctx, bx, by + 1, 19, 7, "#343a6e");
   ctx.save();
-  ctx.globalAlpha = highlighted ? 0.28 + pulse * 0.12 : 0.12;
-  pixelEllipse(ctx, bx, by + 2, 26, 10, accent);
+  ctx.globalAlpha = highlighted ? 0.34 + pulse * 0.16 : 0.15;
+  pixelEllipse(ctx, bx, by + 1, 21, 8, accent);
   ctx.restore();
 
-  // Base building shadow
-  pixelEllipse(ctx, bx, by + 2, 22, 7, "rgba(9, 6, 20, 0.55)");
+  // Stepped dark-outlined stone dais
+  px(ctx, bx - 13, by - 3, 26, 6, "#06040d");
+  px(ctx, bx - 12, by - 2, 24, 4, "#4b528c");
+  px(ctx, bx - 11, by - 2, 22, 1, "#8c96d6");
 
+  // Sleek GBC-outlined lunar monolith slab (subtle silhouette variation per locationType)
   if (type === "lab") {
-    // FUTURISTIC LABORATORY: sleek sci-fi dome, plasma tube, blinking dish
-    px(ctx, bx - 20, by - 4, 40, 6, "#3b4266");
-    px(ctx, bx - 18, by - 18, 36, 15, "#cbd5e1");
-    px(ctx, bx - 18, by - 18, 36, 3, "#f1f5f9");
-    px(ctx, bx - 18, by - 6, 36, 3, "#94a3b8");
-
-    // Cyan laboratory glass dome on roof
-    pixelEllipse(ctx, bx, by - 19, 13, 9, "#0284c7");
-    pixelEllipse(ctx, bx, by - 20, 11, 7, "#38bdf8");
-    px(ctx, bx - 6, by - 24, 5, 2, "#e0f2fe");
-
-    // Glowing lab windows + plasma containment cylinder
-    px(ctx, bx - 14, by - 13, 8, 5, "#0ea5e9");
-    px(ctx, bx - 13, by - 12, 6, 3, "#bae6fd");
-    px(ctx, bx + 6, by - 13, 8, 5, "#0ea5e9");
-    px(ctx, bx + 7, by - 12, 6, 3, "#bae6fd");
-
-    // Animated bubbling core in front door
-    px(ctx, bx - 3, by - 12, 6, 10, "#1e293b");
-    px(ctx, bx - 2, by - 11, 4, 8, pulse > 0.5 ? "#38bdf8" : "#7dd3fc");
-    const bubbleY = by - 5 - Math.floor((time * 8) % 6);
-    px(ctx, bx - 1, bubbleY, 2, 1, "#ffffff");
-
-    // Blinking radar antenna
-    px(ctx, bx + 13, by - 27, 2, 9, "#64748b");
-    px(ctx, bx + 12, by - 29, 4, 2, pulse > 0.4 ? "#7dd3fc" : "#0369a1");
+    // Tall twin-fin tech monolith with glowing vertical conduit
+    px(ctx, bx - 9, by - 26, 18, 24, "#06040d");
+    px(ctx, bx - 8, by - 25, 16, 22, "#2e3463");
+    px(ctx, bx - 7, by - 24, 14, 19, "#525a99");
+    px(ctx, bx - 6, by - 24, 5, 18, "#7d86c7");
+    px(ctx, bx - 2, by - 22, 4, 15, "#06040d");
+    px(ctx, bx - 1, by - 21, 2, 13, accent);
+    px(ctx, bx - 1, by - 18 - Math.floor((time * 6) % 3), 2, 2, "#ffffff");
   } else if (type === "workshop") {
-    // CREATIVE WORKSHOP: warm studio cottage, skylight, spinning weather vane
-    px(ctx, bx - 19, by - 16, 38, 17, "#d6c8ba");
-    px(ctx, bx - 19, by - 5, 38, 6, "#8c7f7a");
-    // Timber frame posts
-    px(ctx, bx - 19, by - 16, 3, 17, "#593e34");
-    px(ctx, bx + 16, by - 16, 3, 17, "#593e34");
-    px(ctx, bx - 19, by - 16, 38, 2, "#593e34");
-
-    // Pitched indigo-terracotta studio roof
-    for (let row = 0; row < 11; row++) {
-      const w = 44 - row * 3;
-      px(ctx, bx - w / 2, by - 17 - row, w, 1, row % 2 === 0 ? "#4a386b" : "#5d4685");
-    }
-    // Glowing amber skylight on roof
-    px(ctx, bx - 5, by - 23, 10, 4, "#fbbf24");
-    px(ctx, bx - 4, by - 22, 8, 2, "#fef3c7");
-
-    // Warm blueprint windows & wooden door
-    px(ctx, bx - 13, by - 12, 8, 6, "#fbbf24");
-    px(ctx, bx - 12, by - 11, 6, 4, "#fef3c7");
-    px(ctx, bx - 9, by - 12, 1, 6, "#593e34");
-    px(ctx, bx + 6, by - 12, 8, 6, "#fbbf24");
-    px(ctx, bx + 7, by - 11, 6, 4, "#fef3c7");
-    px(ctx, bx - 3, by - 11, 6, 12, "#6b4433");
-    px(ctx, bx + 1, by - 6, 1, 1, "#fde68a");
-
-    // Spinning rooftop anemometer / weather vane
-    px(ctx, bx + 12, by - 30, 2, 10, "#94a3b8");
-    const spin = Math.round(Math.sin(time * 4.5) * 4);
-    px(ctx, bx + 13 - Math.abs(spin), by - 31, Math.max(2, Math.abs(spin) * 2), 2, "#fcd34d");
+    // Broad weathered rune stele with glowing dial/screen
+    px(ctx, bx - 11, by - 23, 22, 21, "#06040d");
+    px(ctx, bx - 10, by - 22, 20, 19, "#353a6b");
+    px(ctx, bx - 9, by - 21, 18, 17, "#5c64a3");
+    px(ctx, bx - 7, by - 18, 14, 9, "#06040d");
+    px(ctx, bx - 6, by - 17, 12, 7, accent);
+    px(ctx, bx - 5, by - 16, 4, 2, "#ffffff");
+    px(ctx, bx - 5, by - 7, 10, 1, "#06040d");
   } else if (type === "observatory") {
-    // STARLIGHT OBSERVATORY: cosmic dome, rotating telescope, neon star banner
-    px(ctx, bx - 17, by - 14, 34, 15, "#3b3561");
-    px(ctx, bx - 15, by - 14, 30, 12, "#524a82");
-    px(ctx, bx - 18, by - 3, 36, 4, "#292347");
-
-    // Large observatory dome
-    pixelEllipse(ctx, bx, by - 15, 16, 13, "#6d5ca6");
-    pixelEllipse(ctx, bx - 2, by - 17, 13, 10, "#8b78cc");
-    // Dome slit
-    px(ctx, bx + 2, by - 27, 4, 14, "#1a1433");
-
-    // Telescope barrel poking out & gently nodding
-    const nod = Math.round(Math.sin(time * 1.4) * 1.5);
-    px(ctx, bx + 4, by - 26 + nod, 11, 3, "#e2e8f0");
-    px(ctx, bx + 14, by - 27 + nod, 3, 5, "#f9a8d4");
-
-    // Glowing arched entrance & neon star sign
-    px(ctx, bx - 4, by - 10, 8, 11, "#1e1638");
-    px(ctx, bx - 3, by - 9, 6, 9, "#f472b6");
-    px(ctx, bx - 2, by - 8, 4, 7, "#fbcfe8");
-    px(ctx, bx - 12, by - 10, 4, 4, pulse > 0.5 ? "#fde047" : "#f9a8d4");
-    px(ctx, bx + 9, by - 10, 4, 4, pulse > 0.5 ? "#f9a8d4" : "#fde047");
+    // Pointed celestial obelisk with glowing star eye
+    px(ctx, bx - 8, by - 24, 16, 22, "#06040d");
+    px(ctx, bx - 5, by - 29, 10, 6, "#06040d");
+    px(ctx, bx - 7, by - 23, 14, 20, "#383d70");
+    px(ctx, bx - 4, by - 28, 8, 6, "#6972b5");
+    px(ctx, bx - 6, by - 22, 10, 18, "#6068ab");
+    px(ctx, bx - 3, by - 19, 6, 6, "#06040d");
+    px(ctx, bx - 2, by - 18, 4, 4, accent);
+    px(ctx, bx - 1, by - 17, 2, 2, "#ffffff");
   } else {
-    // MYSTERIOUS RESEARCH FACILITY: runic monolith pillars + levitating crystal core
-    px(ctx, bx - 20, by - 3, 40, 5, "#2b2447");
-    px(ctx, bx - 16, by - 6, 32, 4, "#403769");
-
-    // Flanking stone monoliths
-    px(ctx, bx - 16, by - 24, 7, 20, "#4c4378");
-    px(ctx, bx - 15, by - 24, 5, 18, "#635899");
-    px(ctx, bx + 9, by - 24, 7, 20, "#4c4378");
-    px(ctx, bx + 10, by - 24, 5, 18, "#635899");
-
-    // Glowing runes on monoliths
-    const runeColor = pulse > 0.45 ? "#ddd6fe" : "#a78bfa";
-    px(ctx, bx - 13, by - 20, 2, 2, runeColor);
-    px(ctx, bx - 13, by - 15, 2, 3, runeColor);
-    px(ctx, bx + 11, by - 20, 2, 2, runeColor);
-    px(ctx, bx + 11, by - 15, 2, 3, runeColor);
-
-    // Levitating pulsing amethyst core in the center
-    const floatY = Math.round(Math.sin(time * 2.8) * 2.2);
-    ctx.save();
-    ctx.globalAlpha = 0.25 + pulse * 0.15;
-    pixelEllipse(ctx, bx, by - 16 + floatY, 9, 9, "#c4b5fd");
-    ctx.restore();
-    px(ctx, bx - 4, by - 19 + floatY, 8, 7, "#8b5cf6");
-    px(ctx, bx - 2, by - 22 + floatY, 4, 13, "#c4b5fd");
-    px(ctx, bx - 1, by - 20 + floatY, 2, 7, "#ffffff");
+    // Split twin monolith pillars cradling a levitating crystal core
+    px(ctx, bx - 11, by - 24, 7, 22, "#06040d");
+    px(ctx, bx - 10, by - 23, 5, 20, "#565e9e");
+    px(ctx, bx + 4, by - 24, 7, 22, "#06040d");
+    px(ctx, bx + 5, by - 23, 5, 20, "#565e9e");
+    px(ctx, bx - 3, by - 19 + floatY, 6, 8, "#06040d");
+    px(ctx, bx - 2, by - 18 + floatY, 4, 6, accent);
+    px(ctx, bx - 1, by - 17 + floatY, 2, 3, "#ffffff");
   }
 
-  // Bouncing RPG discovery indicator above landmark
-  const bob = Math.round(Math.sin(time * 4.2) * 2);
-  const badgeY = by - 36 + bob;
-  px(ctx, bx - 4, badgeY - 5, 8, 9, "#120d24");
-  px(ctx, bx - 3, badgeY - 4, 6, 7, highlighted ? accent : "#3b3161");
-  px(ctx, bx - 1, badgeY - 3, 2, 3, highlighted ? "#0b0816" : "#f8fafc");
-  px(ctx, bx - 1, badgeY + 1, 2, 1, highlighted ? "#0b0816" : "#f8fafc");
-}
-
-/** Draw the Cozy Home Cottage at the end of the pixel road (mirrors the 3D CozyHome!) */
-function drawCozyPixelHome(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
-  const bx = Math.round(x);
-  const by = Math.round(y);
-  const flicker = 0.85 + Math.sin(time * 4.5) * 0.12;
-
-  // Warm golden aura around the home sanctuary
-  ctx.save();
-  ctx.globalAlpha = 0.2 * flicker;
-  pixelEllipse(ctx, bx, by - 6, 36, 20, "#ffb86c");
-  ctx.restore();
-
-  pixelEllipse(ctx, bx, by + 3, 26, 8, "rgba(10, 6, 22, 0.55)");
-
-  // Stone base + warm cream walls
-  px(ctx, bx - 21, by - 4, 42, 6, "#6e7389");
-  px(ctx, bx - 19, by - 19, 38, 16, "#e8dfd3");
-  px(ctx, bx - 19, by - 19, 3, 16, "#5c463d");
-  px(ctx, bx + 16, by - 19, 3, 16, "#5c463d");
-
-  // Chimney + rising cozy pixel smoke puffs
-  px(ctx, bx + 9, by - 32, 5, 11, "#787d91");
-  px(ctx, bx + 8, by - 33, 7, 2, "#9ca3b8");
-  for (let i = 0; i < 3; i++) {
-    const cycle = (time * 0.45 + i * 0.33) % 1;
-    const sx = bx + 11 + Math.round(Math.sin(cycle * 5 + i) * 3);
-    const sy = by - 35 - Math.round(cycle * 14);
-    ctx.save();
-    ctx.globalAlpha = (1 - cycle) * 0.55;
-    px(ctx, sx, sy, 3, 3, "#e2dff2");
-    ctx.restore();
-  }
-
-  // Pitched twilight-violet roof
-  for (let row = 0; row < 12; row++) {
-    const w = 46 - row * 3;
-    px(ctx, bx - w / 2, by - 20 - row, w, 1, row % 2 === 0 ? "#3c3457" : "#4c426e");
-  }
-
-  // Welcoming wooden door + glowing porch lantern
-  px(ctx, bx - 9, by - 13, 7, 13, "#6e4d3b");
-  px(ctx, bx - 4, by - 7, 1, 1, "#ffd166");
-  px(ctx, bx - 1, by - 13, 3, 4, "#ffe6a8");
-
-  // Warm glowing windows with cross mullions
-  px(ctx, bx + 4, by - 14, 9, 7, "#ffbe55");
-  px(ctx, bx + 5, by - 13, 7, 5, "#fff1c2");
-  px(ctx, bx + 8, by - 14, 1, 7, "#5c463d");
-  px(ctx, bx + 4, by - 11, 9, 1, "#5c463d");
-
-  // Cozy pillow terrace right outside the door!
-  pixelEllipse(ctx, bx - 18, by + 4, 8, 4, "#4b3f6b");
-  pixelEllipse(ctx, bx - 18, by + 2, 6, 3, "#f5ede3");
-  px(ctx, bx - 21, by - 1, 6, 2, "#e7d9f2");
+  // Hovering 4-point starlight beacon above the monolith
+  const starY = by - 35 + floatY;
+  px(ctx, bx - 1, starY - 4, 3, 9, "#06040d");
+  px(ctx, bx - 4, starY - 1, 9, 3, "#06040d");
+  px(ctx, bx, starY - 3, 1, 7, highlighted ? accent : "#93c5fd");
+  px(ctx, bx - 3, starY, 7, 1, highlighted ? accent : "#93c5fd");
+  px(ctx, bx, starY, 1, 1, "#ffffff");
 }
 
 /**
- * Draw our recognizable pixel-art Astronaut Polar Bear with black shades & headphones!
+ * Draw our recognizable front-facing (walking DOWN) GBC-outlined Polar Bear
+ * with black headphones, shades, crimson New Year scarf, and warm-cobalt traveler glow.
  */
-function drawPixelBear(
+function drawPixelBearSouth(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   walkPhase: number,
-  facing: number, // -1 left, +1 right
   isMoving: boolean,
+  time: number,
 ) {
   const bx = Math.round(x);
   const by = Math.round(y);
@@ -452,51 +296,73 @@ function drawPixelBear(
   const leftFootDy = step === 1 ? -2 : step === 3 ? 1 : 0;
   const rightFootDy = step === 3 ? -2 : step === 1 ? 1 : 0;
 
-  // Ground shadow
-  pixelEllipse(ctx, bx, by + 1, 6, 2, "rgba(8, 5, 18, 0.55)");
+  // Radiant cobalt-blue & warm-cream ground aura around our bear
+  const glowPulse = 0.9 + 0.1 * Math.sin(time * 3.0);
+  ctx.save();
+  ctx.globalAlpha = 0.22 * glowPulse;
+  pixelEllipse(ctx, bx, by + 1, 20, 10, "#2563eb");
+  ctx.globalAlpha = 0.32 * glowPulse;
+  pixelEllipse(ctx, bx, by + 1, 13, 6, "#93c5fd");
+  ctx.globalAlpha = 0.42 * glowPulse;
+  pixelEllipse(ctx, bx, by + 1, 8, 4, "#fef3c7");
+  ctx.restore();
 
-  // Subtle dark outline halo for classic Pokémon overworld contrast
-  px(ctx, bx - 6, by - 14 + bob, 12, 11, "#120e24");
-  px(ctx, bx - 5, by - 21 + bob, 10, 9, "#120e24");
+  // Crisp GBC ground shadow
+  pixelEllipse(ctx, bx, by + 1, 6, 2, "#06040d");
 
-  // Legs + tiny black claws
-  px(ctx, bx - 4, by - 4 + leftFootDy, 3, 4, "#e2e8f0");
-  px(ctx, bx + 1, by - 4 + rightFootDy, 3, 4, "#e2e8f0");
-  px(ctx, bx - 4, by - 1 + leftFootDy, 1, 1, "#090a0e");
-  px(ctx, bx + 3, by - 1 + rightFootDy, 1, 1, "#090a0e");
+  // Thick GBC pitch-black sprite outline
+  px(ctx, bx - 7, by - 15 + bob, 14, 12, "#06040d");
+  px(ctx, bx - 6, by - 22 + bob, 12, 9, "#06040d");
+
+  // Walking legs + tiny black claws
+  px(ctx, bx - 5, by - 5 + leftFootDy, 4, 5, "#06040d");
+  px(ctx, bx + 1, by - 5 + rightFootDy, 4, 5, "#06040d");
+  px(ctx, bx - 4, by - 4 + leftFootDy, 3, 3, "#e2e8f0");
+  px(ctx, bx + 1, by - 4 + rightFootDy, 3, 3, "#e2e8f0");
+  px(ctx, bx - 4, by - 1 + leftFootDy, 1, 1, "#06040d");
+  px(ctx, bx + 3, by - 1 + rightFootDy, 1, 1, "#06040d");
 
   // Chunky white polar-bear torso & belly
-  px(ctx, bx - 5, by - 13 + bob, 10, 9, "#edf2f7");
+  px(ctx, bx - 5, by - 13 + bob, 10, 9, "#e5eaf5");
   px(ctx, bx - 4, by - 12 + bob, 8, 7, "#ffffff");
 
-  // Arms swinging gently
+  // Swinging arms
   const armSwing = isMoving ? (step === 1 ? -1 : step === 3 ? 1 : 0) : 0;
-  px(ctx, bx - 6, by - 12 + bob + armSwing, 2, 6, "#e2e8f0");
-  px(ctx, bx + 4, by - 12 + bob - armSwing, 2, 6, "#e2e8f0");
+  px(ctx, bx - 6, by - 12 + bob + armSwing, 2, 6, "#e5eaf5");
+  px(ctx, bx + 4, by - 12 + bob - armSwing, 2, 6, "#e5eaf5");
+
+  // Festive crimson, cream & gold New Year scarf around neck + front draped tail
+  px(ctx, bx - 5, by - 14 + bob, 10, 2, "#d62839");
+  px(ctx, bx - 2, by - 14 + bob, 2, 2, "#f7f3ea");
+  px(ctx, bx + 2, by - 14 + bob, 1, 2, "#f3c64f");
+  px(ctx, bx + 2, by - 12 + bob, 2, 4, "#c92032");
+  px(ctx, bx + 2, by - 9 + bob, 2, 1, "#f7f3ea");
 
   // Compact white polar-bear head + small white ears
-  px(ctx, bx - 4, by - 20 + bob, 8, 7, "#ffffff");
-  px(ctx, bx - 5, by - 20 + bob, 2, 2, "#edf2f7");
-  px(ctx, bx + 3, by - 20 + bob, 2, 2, "#edf2f7");
+  px(ctx, bx - 4, by - 21 + bob, 8, 7, "#ffffff");
+  px(ctx, bx - 5, by - 21 + bob, 2, 2, "#e5eaf5");
+  px(ctx, bx + 3, by - 21 + bob, 2, 2, "#e5eaf5");
 
-  // Arched black over-ear headphones hovering cleanly over crown
-  px(ctx, bx - 4, by - 22 + bob, 8, 1, "#141822");
-  px(ctx, bx - 3, by - 23 + bob, 6, 1, "#434c64");
-  px(ctx, bx - 6, by - 20 + bob, 2, 4, "#141822");
-  px(ctx, bx + 4, by - 20 + bob, 2, 4, "#141822");
-  px(ctx, bx - 6, by - 19 + bob, 1, 2, "#434c64");
-  px(ctx, bx + 5, by - 19 + bob, 1, 2, "#434c64");
+  // Black arched over-ear headphones
+  px(ctx, bx - 4, by - 23 + bob, 8, 1, "#06040d");
+  px(ctx, bx - 3, by - 24 + bob, 6, 1, "#4b5575");
+  px(ctx, bx - 6, by - 21 + bob, 2, 4, "#06040d");
+  px(ctx, bx + 4, by - 21 + bob, 2, 4, "#06040d");
+  px(ctx, bx - 6, by - 20 + bob, 1, 2, "#4b5575");
+  px(ctx, bx + 5, by - 20 + bob, 1, 2, "#4b5575");
 
-  // Cool black Wayfarer sunglasses + triangular nose (shifted slightly toward facing dir)
-  const shift = facing >= 0 ? 1 : -1;
-  px(ctx, bx - 3 + shift, by - 18 + bob, 7, 2, "#07080d");
-  px(ctx, bx - 2 + shift, by - 18 + bob, 1, 1, "#7c8eb2"); // lens glint
-  px(ctx, bx + shift, by - 15 + bob, 2, 1, "#07080d"); // nose
+  // Front-facing cool black sunglasses + crisp black nose
+  px(ctx, bx - 4, by - 19 + bob, 8, 2, "#06040d");
+  px(ctx, bx - 3, by - 19 + bob, 1, 1, "#7c8eb2");
+  px(ctx, bx + 1, by - 19 + bob, 1, 1, "#7c8eb2");
+  px(ctx, bx - 1, by - 16 + bob, 2, 1, "#06040d");
 }
 
 /**
- * Full-viewport interactive Pokémon-inspired cosmic Pixel-Art RPG World.
- * Runs only while visible (progress 0.18..0.86) for optimal GPU/CPU performance.
+ * Full-screen deserted GBC-styled lunar asteroid RPG world:
+ * - Fills 100% of the viewport edge-to-edge (no trees, no houses, no empty space below/around)
+ * - Bear walks DOWNWARD from the top along a dusty cobbled lunar trail leaving footprints
+ * - Works sit on alternating left and right sides as glowing lunar monolith beacons
  */
 export function PixelWorld({
   progressRef,
@@ -526,74 +392,27 @@ export function PixelWorld({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    const mosaicCanvas = document.createElement("canvas");
+    const mosaicCtx = mosaicCanvas.getContext("2d");
+
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Build reusable island chain dynamically from the projects array
-    const islandSpacing = 275;
-    const islands: IslandSpec[] = [];
-    const roadWaypoints: Vec2[] = [];
+    // Vertical lunar trail spanning the entire deserted asteroid expanse
+    const startY = 40;
+    const projectSpacingY = 175;
+    const firstProjectY = 195;
+    const endY = firstProjectY + Math.max(1, projects.length) * projectSpacingY + 60;
+    const worldSpanY = endY + 260;
 
-    // Start arrival island
-    islands.push({ cx: 95, cy: 138, rx: 82, ry: 40, isStart: true });
-    roadWaypoints.push({ x: 55, y: 140 });
-    roadWaypoints.push({ x: 145, y: 136 });
-
-    // One floating island per project along a gently meandering cosmic trail
-    projects.forEach((_, idx) => {
-      const cx = 365 + idx * islandSpacing;
-      const cy = idx % 2 === 0 ? 116 : 152;
-      islands.push({
-        cx,
-        cy,
-        rx: 96,
-        ry: 46,
-        projectIndex: idx,
-        hasWater: idx % 2 === 1,
-        waterOffset: { x: 46, y: 16 },
-      });
-      roadWaypoints.push({ x: cx - 72, y: cy + 8 });
-      roadWaypoints.push({ x: cx, y: cy + 12 });
-      roadWaypoints.push({ x: cx + 72, y: cy + 6 });
-    });
-
-    // Final Cozy Home Sanctuary island
-    const homeCx = 365 + projects.length * islandSpacing + 30;
-    const homeCy = 128;
-    islands.push({ cx: homeCx, cy: homeCy, rx: 94, ry: 46, isHome: true });
-    roadWaypoints.push({ x: homeCx - 70, y: homeCy + 10 });
-    roadWaypoints.push({ x: homeCx - 16, y: homeCy + 10 });
-
-    // Pre-sample dense polyline along the winding road for O(1) smooth walking lookup
+    // Sample vertical meandering trail
     const roadSamples: Vec2[] = [];
-    for (let i = 0; i < roadWaypoints.length - 1; i++) {
-      const p0 = roadWaypoints[Math.max(0, i - 1)];
-      const p1 = roadWaypoints[i];
-      const p2 = roadWaypoints[i + 1];
-      const p3 = roadWaypoints[Math.min(roadWaypoints.length - 1, i + 2)];
-      const steps = 22;
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps;
-        const t2 = t * t;
-        const t3 = t2 * t;
-        // Catmull-Rom interpolation
-        const x =
-          0.5 *
-          (2 * p1.x +
-            (-p0.x + p2.x) * t +
-            (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
-            (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
-        const y =
-          0.5 *
-          (2 * p1.y +
-            (-p0.y + p2.y) * t +
-            (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
-            (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
-        roadSamples.push({ x, y });
-      }
+    const sampleCount = 260;
+    for (let i = 0; i <= sampleCount; i++) {
+      const f = i / sampleCount;
+      const y = lerp(startY, endY, f);
+      roadSamples.push({ x: pathCenterX(y), y });
     }
-    roadSamples.push(roadWaypoints[roadWaypoints.length - 1]);
 
-    // Precompute cumulative arc lengths so bear walks at uniform speed
     const cumLen: number[] = [0];
     for (let i = 1; i < roadSamples.length; i++) {
       const dx = roadSamples[i].x - roadSamples[i - 1].x;
@@ -602,7 +421,7 @@ export function PixelWorld({
     }
     const totalLen = cumLen[cumLen.length - 1] || 1;
 
-    function sampleRoad(u: number): { x: number; y: number; dx: number; dy: number } {
+    function sampleRoad(u: number): { x: number; y: number } {
       const target = clamp01(u) * totalLen;
       let lo = 0;
       let hi = cumLen.length - 1;
@@ -613,82 +432,89 @@ export function PixelWorld({
       }
       const seg = Math.max(0.0001, cumLen[hi] - cumLen[lo]);
       const f = (target - cumLen[lo]) / seg;
-      const a = roadSamples[lo];
-      const b = roadSamples[hi];
       return {
-        x: lerp(a.x, b.x, f),
-        y: lerp(a.y, b.y, f),
-        dx: b.x - a.x,
-        dy: b.y - a.y,
+        x: lerp(roadSamples[lo].x, roadSamples[hi].x, f),
+        y: lerp(roadSamples[lo].y, roadSamples[hi].y, f),
       };
     }
 
-    // Map each project to its exact landmark coordinates & road progress u
+    // Place Works on alternating LEFT (-1) and RIGHT (+1) sides of the deserted asteroid trail
     const landmarks: LandmarkNode[] = projects.map((project, idx) => {
-      const isl = islands[idx + 1];
-      const lx = isl.cx;
-      const ly = isl.cy - 10;
-      // Find closest sample u on road
-      let bestU = (idx + 1) / (projects.length + 1);
-      let bestDist = Infinity;
-      for (let i = 0; i < roadSamples.length; i++) {
-        const d = Math.hypot(roadSamples[i].x - lx, roadSamples[i].y - (ly + 22));
-        if (d < bestDist) {
-          bestDist = d;
-          bestU = cumLen[i] / totalLen;
-        }
-      }
+      const side: -1 | 1 = idx % 2 === 0 ? -1 : 1;
+      const ly = firstProjectY + idx * projectSpacingY;
+      const rx = pathCenterX(ly);
+      const lx = rx + side * 78;
+      const u = clamp01((ly - startY) / (endY - startY));
       return {
         project,
+        index: idx,
+        side,
         x: lx,
         y: ly,
-        roadX: lx,
-        roadY: ly + 22,
-        u: bestU,
+        roadX: rx,
+        roadY: ly + 6,
+        u,
       };
     });
     const stopUs = landmarks.map((l) => l.u);
 
-    // Deterministic procedural stars, fireflies, trees, crystals, & mini asteroids
-    const rand = seededRandom(9087247);
-    const stars: StarSpec[] = Array.from({ length: 85 }, () => ({
-      x: rand() * 900,
-      y: rand() * 260,
-      parallax: 0.08 + rand() * 0.25,
+    // Deterministic deserted-asteroid craters, boulders, crystals, and drifting stardust motes
+    // covering a wide horizontal expanse (-260..+260) and full vertical span so every screen edge is asteroid!
+    const rand = seededRandom(2475511);
+
+    const craters: { x: number; y: number; rx: number; ry: number }[] = [];
+    for (let cy = -140; cy <= worldSpanY; cy += 38) {
+      for (let k = 0; k < 3; k++) {
+        const cx = (rand() - 0.5) * 440;
+        const rPath = Math.abs(cx - pathCenterX(cy));
+        const nearLandmark = landmarks.some((lm) => Math.hypot(cx - lm.x, cy - lm.y) < 38);
+        if (rPath > 26 && !nearLandmark) {
+          craters.push({
+            x: cx,
+            y: cy + (rand() - 0.5) * 20,
+            rx: 7 + Math.floor(rand() * 14),
+            ry: 4 + Math.floor(rand() * 7),
+          });
+        }
+      }
+    }
+
+    const boulders: { x: number; y: number; size: number }[] = [];
+    for (let by = -120; by <= worldSpanY; by += 46) {
+      for (let k = 0; k < 2; k++) {
+        const bx = (rand() - 0.5) * 430;
+        const rPath = Math.abs(bx - pathCenterX(by));
+        const nearLandmark = landmarks.some((lm) => Math.hypot(bx - lm.x, by - lm.y) < 42);
+        if (rPath > 32 && !nearLandmark) {
+          boulders.push({
+            x: bx,
+            y: by + (rand() - 0.5) * 22,
+            size: 0.75 + rand() * 0.75,
+          });
+        }
+      }
+    }
+
+    const dustMotes = Array.from({ length: 42 }, () => ({
+      x: (rand() - 0.5) * 380,
+      y: -80 + rand() * (worldSpanY + 80),
       phase: rand() * Math.PI * 2,
-      size: rand() > 0.88 ? 2 : 1,
-      color: rand() > 0.7 ? "#d8b4fe" : rand() > 0.4 ? "#e0e7ff" : "#fef08a",
+      speed: 0.65 + rand() * 1.1,
+      color: rand() > 0.5 ? "#dbeafe" : "#c4b5fd",
     }));
 
-    const worldWidth = homeCx + 220;
-    const fireflies: FireflySpec[] = Array.from({ length: 55 }, () => ({
-      x: rand() * worldWidth,
-      y: 45 + rand() * 175,
-      phase: rand() * Math.PI * 2,
-      speed: 0.6 + rand() * 1.1,
-      color: rand() > 0.5 ? "#fde68a" : "#c4b5fd",
-    }));
-
-    const miniRocks = Array.from({ length: 24 }, () => ({
-      x: rand() * worldWidth,
-      y: 25 + rand() * 205,
-      rx: 5 + Math.floor(rand() * 10),
-      ry: 3 + Math.floor(rand() * 5),
-      phase: rand() * Math.PI * 2,
-    }));
-
-    // Handle crisp low-res virtual canvas sizing
-    let vw = 384;
-    let vh = 216;
+    // Crisp low-res virtual canvas dimensions
+    let vw = 344;
+    let vh = 212;
     const resize = () => {
       const rect = container.getBoundingClientRect();
       const aspect = rect.width / Math.max(1, rect.height);
       if (rect.width < 640) {
-        vw = 240;
-        vh = Math.max(200, Math.round(vw / Math.max(0.45, aspect)));
+        vw = 228;
+        vh = Math.max(210, Math.round(vw / Math.max(0.45, aspect)));
       } else {
-        vw = 384;
-        vh = Math.max(170, Math.round(vw / Math.max(0.9, aspect)));
+        vw = 344;
+        vh = Math.max(185, Math.round(vw / Math.max(0.9, aspect)));
       }
       canvas.width = vw;
       canvas.height = vh;
@@ -697,7 +523,6 @@ export function PixelWorld({
     resize();
     window.addEventListener("resize", resize);
 
-    // Interactive pointer hover & click on pixel-art project landmarks
     const hitTest = (clientX: number, clientY: number): Project | null => {
       const rect = canvas.getBoundingClientRect();
       const nx = (clientX - rect.left) / Math.max(1, rect.width);
@@ -729,17 +554,14 @@ export function PixelWorld({
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("click", onClick);
 
-    // Smoothly damped camera & bear state
-    let camX = 95;
-    let camY = 132;
+    let camX = 0;
+    let camY = startY + 26;
     let camZoom = 1;
     let smoothU = 0;
     let walkAccumulator = 0;
     let lastTime = performance.now();
     let rafId = 0;
     let prevInsideId: string | null = null;
-
-    const dustPuffs: { x: number; y: number; life: number }[] = [];
 
     const render = (now: number) => {
       rafId = requestAnimationFrame(render);
@@ -749,16 +571,22 @@ export function PixelWorld({
 
       const p = clamp01(progressRef.current);
 
-      // Compute opacity for seamless fade-in (Scene 1 -> 2) and fade-out (Scene 4 -> 5)
-      const fadeIn = smoothstep(PIXEL_ENTER_START, PIXEL_ENTER_END, p);
-      const fadeOut = 1 - smoothstep(PIXEL_EXIT_START, PIXEL_EXIT_END, p);
-      const opacity = fadeIn * fadeOut;
+      const enterProgress = smoothstep(PIXEL_ENTER_START, PIXEL_ENTER_END, p);
+      const exitProgress = smoothstep(PIXEL_EXIT_START, PIXEL_EXIT_END, p);
+      const isVisible = p >= PIXEL_ENTER_START - 0.005 && p <= PIXEL_EXIT_END + 0.005;
 
-      container.style.opacity = opacity.toFixed(4);
-      container.style.pointerEvents = opacity > 0.5 ? "auto" : "none";
+      const layerOpacity =
+        p < PIXEL_ENTER_START
+          ? 0
+          : p > PIXEL_EXIT_END
+            ? 0
+            : Math.min(1, smoothstep(PIXEL_ENTER_START, PIXEL_ENTER_START + 0.015, p)) *
+              (1 - smoothstep(PIXEL_EXIT_END - 0.015, PIXEL_EXIT_END, p));
 
-      // Skip all 2D canvas drawing while hidden (Home & About sections)
-      if (opacity <= 0.004) {
+      container.style.opacity = layerOpacity.toFixed(4);
+      container.style.pointerEvents = layerOpacity > 0.65 && enterProgress > 0.4 ? "auto" : "none";
+
+      if (!isVisible || layerOpacity <= 0.004) {
         if (prevInsideId !== null) {
           prevInsideId = null;
           onDiscoverProject(null);
@@ -766,7 +594,6 @@ export function PixelWorld({
         return;
       }
 
-      // Map global scroll progress onto road traversal [0..1]
       const rawRoadU = clamp01((p - PIXEL_ENTER_END) / (PIXEL_EXIT_START - PIXEL_ENTER_END));
       const targetU = easeRoadWithStops(rawRoadU, stopUs);
       const prevU = smoothU;
@@ -775,17 +602,12 @@ export function PixelWorld({
       const speedU = Math.abs(smoothU - prevU) / Math.max(0.001, dt);
       const isMoving = speedU > 0.004;
       if (isMoving && !reducedMotion) {
-        walkAccumulator += dt * (2.6 + Math.min(3.5, speedU * 14));
-        if (Math.random() < dt * 8) {
-          const cur = sampleRoad(smoothU);
-          dustPuffs.push({ x: cur.x, y: cur.y + 1, life: 1 });
-        }
+        walkAccumulator += dt * (2.6 + Math.min(3.6, speedU * 15));
       }
 
       const bearPos = sampleRoad(smoothU);
-      const facing = bearPos.dx >= -0.01 ? 1 : -1;
 
-      // Detect nearest project landmark for auto-discovery + gentle camera focus
+      // Nearest Work monolith beacon
       let nearestLandmark: LandmarkNode | null = null;
       let nearestDistU = Infinity;
       for (const lm of landmarks) {
@@ -796,7 +618,11 @@ export function PixelWorld({
         }
       }
 
-      const inDiscoveryZone = nearestLandmark !== null && nearestDistU < 0.056 && opacity > 0.7;
+      const inDiscoveryZone =
+        nearestLandmark !== null &&
+        nearestDistU < 0.062 &&
+        enterProgress > 0.7 &&
+        exitProgress < 0.25;
       const insideId = inDiscoveryZone && nearestLandmark ? nearestLandmark.project.id : null;
 
       if (insideId !== prevInsideId) {
@@ -806,222 +632,217 @@ export function PixelWorld({
             onDiscoverProject(nearestLandmark.project);
           }
         } else {
-          // Clear dismissed memory once bear leaves the landmark zone
           dismissedProjectIdRef.current = null;
           onDiscoverProject(null);
         }
       }
 
-      // Compute smooth camera focus (centers on bear, gently leans & zooms toward discovered landmark or Cozy Home)
-      let desiredCamX = bearPos.x + 14;
-      let desiredCamY = bearPos.y - 8;
+      // Smoothly follow bear downward across the full-screen deserted asteroid
+      let desiredCamX = bearPos.x * 0.42;
+      let desiredCamY = bearPos.y + 18;
       let desiredZoom = 1.0;
 
       if (inDiscoveryZone && nearestLandmark) {
-        desiredCamX = lerp(bearPos.x, nearestLandmark.x + 28, 0.48);
-        desiredCamY = lerp(bearPos.y, nearestLandmark.y - 4, 0.45);
-        desiredZoom = 1.13;
-      } else if (rawRoadU > 0.88) {
-        const homeZoom = smoothstep(0.88, 1.0, rawRoadU);
-        desiredCamX = lerp(bearPos.x, homeCx, homeZoom * 0.65);
-        desiredCamY = lerp(bearPos.y, homeCy - 6, homeZoom * 0.65);
-        desiredZoom = lerp(1.0, 1.24, homeZoom);
+        desiredCamX = lerp(bearPos.x * 0.4, nearestLandmark.x * 0.35, 0.5);
+        desiredCamY = lerp(bearPos.y + 14, nearestLandmark.y + 4, 0.48);
+        desiredZoom = 1.08;
       }
 
-      // Entry scale settle
-      const entryZoom = lerp(1.14, 1.0, fadeIn);
-      desiredZoom *= entryZoom;
-
-      const camDamp = reducedMotion ? 1 : 0.09;
+      const camDamp = reducedMotion ? 1 : 0.1;
       camX = lerp(camX, desiredCamX, camDamp);
       camY = lerp(camY, desiredCamY, camDamp);
       camZoom = lerp(camZoom, desiredZoom, camDamp);
 
-      // ====== BEGIN CRISP PIXEL-ART RENDER ======
+      // ====== RENDER FULL-SCREEN DESERTED GBC LUNAR ASTEROID ======
       ctx.save();
       ctx.imageSmoothingEnabled = false;
 
-      // 1. Deep purple/indigo cosmic sky gradient bands (matches 3D nebula palette!)
-      const bandColors = ["#070511", "#0c081c", "#120c29", "#191138", "#211647"];
-      const bandH = Math.ceil(vh / bandColors.length);
-      for (let b = 0; b < bandColors.length; b++) {
-        px(ctx, 0, b * bandH, vw, bandH + 1, bandColors[b]);
-      }
+      // 1. Edge-to-edge deserted lunar regolith base filling 100% of the screen (NO space void!)
+      px(ctx, 0, 0, vw, vh, "#4a5290");
 
-      // Subtle dithered nebula cloud ribbons
-      for (let nx = 0; nx < vw; nx += 6) {
-        const wave = Math.sin(nx * 0.03 + camX * 0.004 + time * 0.25) * 14;
-        const ny = Math.round(vh * 0.34 + wave);
-        ctx.fillStyle = "rgba(139, 92, 246, 0.08)";
-        ctx.fillRect(nx, ny, 6, 18);
-        ctx.fillStyle = "rgba(99, 102, 241, 0.06)";
-        ctx.fillRect(nx, ny + 18, 6, 14);
-      }
-
-      // 2. Parallax pixel stars + distant ringed planet & crescent moon
-      for (const s of stars) {
-        const sx = (((s.x - camX * s.parallax) % vw) + vw) % vw;
-        const sy = s.y % vh;
-        const twinkle = 0.45 + 0.55 * Math.sin(time * 2.4 + s.phase);
-        ctx.globalAlpha = twinkle;
-        px(ctx, sx, sy, s.size, s.size, s.color);
-      }
-      ctx.globalAlpha = 1;
-
-      // Distant ringed pixel planet (parallax background)
-      const planetX = Math.round((((310 - camX * 0.14) % (vw + 120)) + (vw + 120)) % (vw + 120) - 50);
-      const planetY = Math.round(vh * 0.22);
-      pixelEllipse(ctx, planetX, planetY, 22, 5, "rgba(196, 181, 253, 0.35)");
-      pixelEllipse(ctx, planetX, planetY, 12, 12, "#4c3b7a");
-      pixelEllipse(ctx, planetX - 2, planetY - 2, 10, 10, "#6d57a8");
-      px(ctx, planetX - 8, planetY - 4, 15, 2, "#8b74c9");
-      px(ctx, planetX - 18, planetY + 1, 36, 2, "rgba(233, 213, 255, 0.55)");
-
-      // Apply camera transform (centered zoom)
+      // Apply camera transform
       ctx.translate(Math.round(vw / 2), Math.round(vh / 2));
       ctx.scale(camZoom, camZoom);
       ctx.translate(Math.round(-camX), Math.round(-camY));
 
-      // 3. Distant drifting mini asteroid rocks in the cosmic void
-      for (const rock of miniRocks) {
-        const bob = Math.round(Math.sin(time * 1.1 + rock.phase) * 2.5);
-        pixelEllipse(ctx, rock.x, rock.y + bob + 2, rock.rx, rock.ry, "#272142");
-        pixelEllipse(ctx, rock.x, rock.y + bob, rock.rx, rock.ry - 1, "#3f3766");
-      }
+      const viewLeft = Math.floor(camX - vw / 2 / camZoom - 24);
+      const viewRight = Math.ceil(camX + vw / 2 / camZoom + 24);
+      const viewTop = Math.floor(camY - vh / 2 / camZoom - 24);
+      const viewBot = Math.ceil(camY + vh / 2 / camZoom + 24);
 
-      // 4. Space bridges connecting adjacent islands along the road
-      for (let i = 0; i < islands.length - 1; i++) {
-        const a = islands[i];
-        const b = islands[i + 1];
-        const x1 = a.cx + a.rx - 14;
-        const y1 = a.cy + 6;
-        const x2 = b.cx - b.rx + 14;
-        const y2 = b.cy + 8;
-        const planks = 14;
-        for (let k = 0; k <= planks; k++) {
-          const f = k / planks;
-          const bx = lerp(x1, x2, f);
-          const by = lerp(y1, y2, f) + Math.sin(f * Math.PI) * 3;
-          // Energy rail glow
-          ctx.fillStyle = "rgba(167, 139, 250, 0.25)";
-          ctx.fillRect(Math.round(bx - 3), Math.round(by - 8), 6, 16);
-          // Wooden/moonstone plank
-          px(ctx, bx - 3, by - 5, 5, 11, k % 2 === 0 ? "#635287" : "#75629c");
-          px(ctx, bx - 3, by - 6, 5, 1, "#a78bfa");
-          px(ctx, bx - 3, by + 6, 5, 1, "#3b2f59");
+      // 2. Authentic GBC dithered lunar terrain strata & dusty lavender-blue surface patches
+      const stepY = 4;
+      const startRow = Math.floor(viewTop / stepY) * stepY;
+      for (let y = startRow; y <= viewBot; y += stepY) {
+        const wave = Math.sin(y * 0.025) * 42;
+        // Subtle darker maria shadow bands + lighter periwinkle lunar dust sweeps
+        px(ctx, viewLeft, y, viewRight - viewLeft, stepY, "#4e5696");
+        const dustCenter = wave + Math.cos(y * 0.011) * 35;
+        px(ctx, dustCenter - 95, y, 190, stepY, "#5e67ab");
+
+        // Crisp 2x2 GBC checkered pixel dither texture across the entire lunar ground
+        const startCol = Math.floor(viewLeft / 8) * 8;
+        for (let x = startCol; x <= viewRight; x += 8) {
+          const h = ((x * 73856093) ^ (y * 19349663)) & 31;
+          if (h < 5) {
+            px(ctx, x + (y % 8 === 0 ? 0 : 4), y, 2, 2, "#394078");
+          } else if (h === 9 || h === 10) {
+            px(ctx, x, y, 4, 2, "#8790cf");
+          } else if (h === 15) {
+            px(ctx, x + 2, y + 2, 2, 2, "#2a3061");
+          }
         }
       }
 
-      // 5. Floating Lunar-RPG Islands (cratered cliffs + glowing indigo/lavender moon turf)
-      for (let i = 0; i < islands.length; i++) {
-        const isl = islands[i];
-        // Deep cliff underside
-        pixelEllipse(ctx, isl.cx, isl.cy + 14, isl.rx - 4, isl.ry - 3, "#1a1530");
-        pixelEllipse(ctx, isl.cx, isl.cy + 9, isl.rx, isl.ry - 2, "#322b52");
-        // Moonstone rim
-        pixelEllipse(ctx, isl.cx, isl.cy + 2, isl.rx, isl.ry, "#534b78");
-        // Lush cosmic-lunar top plateau
-        pixelEllipse(ctx, isl.cx, isl.cy, isl.rx - 4, isl.ry - 3, "#3c3663");
-        pixelEllipse(ctx, isl.cx, isl.cy - 2, isl.rx - 10, isl.ry - 7, "#484275");
+      // 3. Recessed craters scattered across the deserted asteroid surface
+      for (const c of craters) {
+        if (c.y < viewTop - 20 || c.y > viewBot + 20) continue;
+        drawCrater(ctx, c.x, c.y, c.rx, c.ry);
+      }
 
-        // Decorative pixel moon craters on each island
-        pixelEllipse(ctx, isl.cx - isl.rx * 0.52, isl.cy + 16, 11, 5, "#2f2952");
-        pixelEllipse(ctx, isl.cx - isl.rx * 0.52, isl.cy + 15, 9, 4, "#241e40");
-        pixelEllipse(ctx, isl.cx + isl.rx * 0.48, isl.cy - 18, 8, 4, "#302a54");
-
-        // Animated shimmering cosmic water pond on alternating islands
-        if (isl.hasWater && isl.waterOffset) {
-          const wx = isl.cx + isl.waterOffset.x;
-          const wy = isl.cy + isl.waterOffset.y;
-          pixelEllipse(ctx, wx, wy, 20, 9, "#1d4ed8");
-          pixelEllipse(ctx, wx, wy - 1, 18, 7, "#2563eb");
-          pixelEllipse(ctx, wx, wy - 1, 14, 5, "#3b82f6");
-          // Animated scrolling pixel water sparkles
-          const shimmer = Math.round(Math.sin(time * 3.5 + i) * 4);
-          px(ctx, wx - 8 + shimmer, wy - 2, 5, 1, "#bae6fd");
-          px(ctx, wx + 2 - shimmer, wy + 1, 6, 1, "#93c5fd");
-          px(ctx, wx - 2 + shimmer, wy + 3, 3, 1, "#e0f2fe");
+      // 4. Branching cobblestone paths to each Work monolith on the left & right
+      for (const lm of landmarks) {
+        if (lm.y < viewTop - 32 || lm.y > viewBot + 32) continue;
+        const steps = 11;
+        for (let k = 0; k <= steps; k++) {
+          const f = k / steps;
+          const bx = lerp(lm.roadX, lm.x, f);
+          const by = lerp(lm.roadY, lm.y + 4, f);
+          pixelEllipse(ctx, bx, by + 1, 7, 4, "#282d5c");
+          pixelEllipse(ctx, bx, by, 6, 3, k % 2 === 0 ? "#9ea7e3" : "#8892d4");
         }
       }
 
-      // 6. Winding golden-moonstone cobbled RPG road across all islands
+      // 5. Central winding GBC lunar stone trail running continuously top -> bottom
       for (let i = 0; i < roadSamples.length; i++) {
         const pt = roadSamples[i];
-        pixelEllipse(ctx, pt.x, pt.y + 1, 8, 5, "#2d264a");
-        pixelEllipse(ctx, pt.x, pt.y, 7, 4, i % 4 === 0 ? "#b8b2d4" : "#9c96bd");
-        if (i % 6 === 0) {
-          px(ctx, pt.x - 2, pt.y - 1, 3, 1, "#dfd9f5");
+        if (pt.y < viewTop - 14 || pt.y > viewBot + 14) continue;
+        pixelEllipse(ctx, pt.x, pt.y + 1, 10, 5, "#262b59");
+        pixelEllipse(ctx, pt.x, pt.y, 9, 4, i % 4 === 0 ? "#b2baf0" : "#929bd9");
+        if (i % 5 === 0) {
+          px(ctx, pt.x - 3, pt.y - 1, 4, 1, "#d9defc");
         }
       }
+      // Continue trail seamlessly past the northern & southern screen edges so there is zero dead-end void
+      for (let y = startY - 8; y >= viewTop - 16; y -= 5) {
+        const tx = pathCenterX(y);
+        pixelEllipse(ctx, tx, y + 1, 10, 5, "#262b59");
+        pixelEllipse(ctx, tx, y, 9, 4, "#929bd9");
+      }
+      for (let y = endY + 6; y <= viewBot + 16; y += 5) {
+        const tx = pathCenterX(y);
+        pixelEllipse(ctx, tx, y + 1, 10, 5, "#262b59");
+        pixelEllipse(ctx, tx, y, 9, 4, "#929bd9");
+      }
 
-      // 7. Environmental storytelling props (trees, glowing crystals, warm lamps)
-      islands.forEach((isl, idx) => {
-        drawPixelTree(ctx, isl.cx - isl.rx + 26, isl.cy - 12, time, idx * 3 + 1, idx % 2);
-        drawPixelTree(ctx, isl.cx + isl.rx - 24, isl.cy - 14, time, idx * 3 + 2, (idx + 1) % 2);
-        if (!isl.hasWater) {
-          drawPixelTree(ctx, isl.cx + isl.rx - 32, isl.cy + 24, time, idx * 3 + 5, idx % 2);
-        }
-        drawCrystal(
-          ctx,
-          isl.cx - isl.rx + 28,
-          isl.cy + 24,
-          time,
-          idx % 2 === 0 ? "#7dd3fc" : "#d8b4fe",
-          idx * 2,
-        );
-        drawLamp(ctx, isl.cx - 42, isl.cy + 4, time, idx * 4);
-        drawLamp(ctx, isl.cx + 42, isl.cy + 2, time, idx * 4 + 1.5);
-      });
+      // 6. Trailing footprints in the lunar dust behind our bear
+      const bearSampleIdx = Math.floor(smoothU * sampleCount);
+      for (let i = Math.max(0, bearSampleIdx - 28); i < bearSampleIdx - 1; i += 3) {
+        const fp = roadSamples[i];
+        const ageFade = (i - (bearSampleIdx - 28)) / 28;
+        const footSide = i % 6 === 0 ? -2 : 2;
+        ctx.save();
+        ctx.globalAlpha = clamp01(ageFade) * 0.65;
+        px(ctx, fp.x + footSide - 1, fp.y, 3, 2, "#232a5c");
+        px(ctx, fp.x + footSide, fp.y - 1, 2, 1, "#c7d2fe");
+        ctx.restore();
+      }
 
-      // 8. Project Discovery Landmarks & Cozy Home (plus update hitboxes for clicking)
+      // 7. Depth-sorted draw pass: lunar boulders, stone markers, crystals, Work monoliths & Bear!
+      type Drawable = { sortY: number; draw: () => void };
+      const drawList: Drawable[] = [];
       const screenLandmarks: { project: Project; sx: number; sy: number; r: number }[] = [];
 
-      for (const lm of landmarks) {
+      for (const b of boulders) {
+        if (b.y < viewTop - 20 || b.y > viewBot + 20) continue;
+        drawList.push({
+          sortY: b.y,
+          draw: () => drawLunarRock(ctx, b.x, b.y, b.size),
+        });
+      }
+
+      for (let idx = 0; idx < landmarks.length; idx++) {
+        const lm = landmarks[idx];
         const isHighlighted =
           hoveredIdRef.current === lm.project.id ||
           activeIdRef.current === lm.project.id ||
           insideId === lm.project.id;
 
-        drawPixelLandmark(ctx, lm.project.locationType, lm.x, lm.y, lm.project.color, time, isHighlighted);
+        const markerX = lm.roadX + lm.side * 19;
+        const markerY = lm.roadY + 2;
+        drawList.push({
+          sortY: markerY,
+          draw: () => drawStoneMarker(ctx, markerX, markerY, lm.project.color),
+        });
+        drawList.push({
+          sortY: lm.y + 15,
+          draw: () =>
+            drawCrystal(ctx, lm.x + lm.side * 22, lm.y + 14, time, lm.project.color, idx * 2),
+        });
+        drawList.push({
+          sortY: lm.y,
+          draw: () =>
+            drawPixelLandmark(
+              ctx,
+              lm.project.locationType,
+              lm.x,
+              lm.y,
+              lm.project.color,
+              time,
+              isHighlighted,
+            ),
+        });
 
-        // Compute virtual screen position for hover/click hit-testing
         const sx = (lm.x - camX) * camZoom + vw / 2;
-        const sy = (lm.y - 14 - camY) * camZoom + vh / 2;
+        const sy = (lm.y - 12 - camY) * camZoom + vh / 2;
         screenLandmarks.push({ project: lm.project, sx, sy, r: 28 * camZoom });
       }
       screenLandmarksRef.current = screenLandmarks;
 
-      // Final Cozy Home pixel cottage at end of road
-      drawCozyPixelHome(ctx, homeCx, homeCy - 6, time);
+      // Our Astronaut Polar Bear walking downward!
+      drawList.push({
+        sortY: bearPos.y,
+        draw: () => drawPixelBearSouth(ctx, bearPos.x, bearPos.y, walkAccumulator, isMoving, time),
+      });
 
-      // 9. Footstep dust puffs behind walking bear
-      for (let i = dustPuffs.length - 1; i >= 0; i--) {
-        const d = dustPuffs[i];
-        d.life -= dt * 2.2;
-        if (d.life <= 0) {
-          dustPuffs.splice(i, 1);
-          continue;
-        }
-        ctx.save();
-        ctx.globalAlpha = d.life * 0.55;
-        px(ctx, d.x - 1, d.y - (1 - d.life) * 4, 2, 2, "#e2e8f0");
-        ctx.restore();
-      }
+      drawList.sort((a, b) => a.sortY - b.sortY);
+      for (const item of drawList) item.draw();
 
-      // 10. Pixel-art Astronaut Polar Bear walking along the road!
-      drawPixelBear(ctx, bearPos.x, bearPos.y, walkAccumulator, facing, isMoving);
-
-      // 11. Drifting glowing fireflies / stardust particles
-      for (const f of fireflies) {
-        const fx = f.x + Math.sin(time * f.speed + f.phase) * 10;
-        const fy = f.y + Math.cos(time * f.speed * 0.8 + f.phase) * 6;
-        const alpha = 0.35 + 0.55 * Math.sin(time * 2.5 + f.phase);
-        ctx.globalAlpha = alpha;
-        px(ctx, fx, fy, 1, 1, f.color);
+      // 8. Subtle drifting lunar stardust motes
+      for (const m of dustMotes) {
+        if (m.y < viewTop - 16 || m.y > viewBot + 16) continue;
+        const mx = m.x + Math.sin(time * m.speed + m.phase) * 8;
+        const my = m.y + Math.cos(time * m.speed * 0.8 + m.phase) * 5;
+        ctx.globalAlpha = 0.28 + 0.45 * Math.sin(time * 2.2 + m.phase);
+        px(ctx, mx, my, 1, 1, m.color);
       }
       ctx.globalAlpha = 1;
 
       ctx.restore();
+
+      // 9. Dramatic Pixel-Mosaic Dissolve-In FROM BLACK (and back to black on exit)
+      const transitionT = Math.min(enterProgress, 1 - exitProgress);
+      if (transitionT < 0.995 && mosaicCtx) {
+        const block = Math.max(1, Math.round(lerp(14, 1, Math.pow(transitionT, 0.7))));
+        if (block > 1) {
+          const mw = Math.max(4, Math.floor(vw / block));
+          const mh = Math.max(4, Math.floor(vh / block));
+          mosaicCanvas.width = mw;
+          mosaicCanvas.height = mh;
+          mosaicCtx.imageSmoothingEnabled = false;
+          mosaicCtx.clearRect(0, 0, mw, mh);
+          mosaicCtx.drawImage(canvas, 0, 0, mw, mh);
+          ctx.imageSmoothingEnabled = false;
+          ctx.clearRect(0, 0, vw, vh);
+          ctx.drawImage(mosaicCanvas, 0, 0, mw, mh, 0, 0, vw, vh);
+        }
+
+        const blackVeil = 1 - smoothstep(0.0, 0.55, transitionT);
+        if (blackVeil > 0.005) {
+          ctx.fillStyle = `rgba(5, 4, 12, ${blackVeil.toFixed(3)})`;
+          ctx.fillRect(0, 0, vw, vh);
+        }
+      }
     };
 
     rafId = requestAnimationFrame(render);
@@ -1039,7 +860,7 @@ export function PixelWorld({
       ref={containerRef}
       className="pixel-world-layer"
       style={{ opacity: 0, pointerEvents: "none" }}
-      aria-label="Interactive pixel-art RPG world with project landmarks"
+      aria-label="Interactive deserted pixel-art asteroid world with project waypoints"
     >
       <canvas ref={canvasRef} className="pixel-world-canvas" />
     </div>

@@ -6,9 +6,6 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Overlay } from "@/components/ui/overlay";
 import { JourneyNav, type JourneyStage } from "@/components/ui/JourneyNav";
-import { ProjectDiscoveryPanel } from "@/components/ui/ProjectDiscoveryModal";
-import { PixelWorld, getProjectScrollProgress } from "@/components/scene/PixelWorld";
-import { projects, type Project } from "@/lib/projects";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -18,30 +15,25 @@ const PortfolioScene = dynamic(() => import("@/components/scene/PortfolioScene")
 });
 
 function stageFromProgress(p: number): JourneyStage {
-  if (p < 0.05) return "home";
-  if (p < 0.23) return "descent";
-  if (p < 0.8) return "pixel";
-  if (p < 0.9) return "return";
-  return "about";
+  if (p < 0.035) return "home";
+  if (p < 0.44) return "works";
+  if (p < 0.65) return "stack";
+  if (p < 0.85) return "experience";
+  return "contact";
 }
 
 export function PortfolioExperience() {
   const progressRef = useRef(0);
-  const activeProjectRef = useRef<string | null>(null);
-  const dismissedProjectIdRef = useRef<string | null>(null);
   const stageRef = useRef<JourneyStage>("home");
   const loadPctTextRef = useRef<HTMLSpanElement>(null);
   const loadBarFillRef = useRef<HTMLSpanElement>(null);
   const lastDisplayedPctRef = useRef(0);
 
   const [stage, setStage] = useState<JourneyStage>("home");
-  const [discoveredProject, setDiscoveredProject] = useState<Project | null>(null);
   const [introComplete, setIntroComplete] = useState(false);
 
   useEffect(() => {
-    // One ScrollTrigger drives the entire 3D -> Pixel RPG -> 3D journey.
-    // Continuous progress lives in a ref (zero per-frame React renders);
-    // React state only updates on discrete stage transitions.
+    // One ScrollTrigger drives the entire continuous 3D cosmic rocket journey.
     const syncProgress = (p: number) => {
       progressRef.current = p;
       const nextStage = stageFromProgress(p);
@@ -62,24 +54,6 @@ export function PortfolioExperience() {
     return () => trigger.kill();
   }, []);
 
-  const handleDiscoverProject = useCallback((project: Project | null) => {
-    activeProjectRef.current = project?.id ?? null;
-    setDiscoveredProject(project);
-  }, []);
-
-  const handleSelectProject = useCallback((project: Project) => {
-    activeProjectRef.current = project.id;
-    setDiscoveredProject(project);
-  }, []);
-
-  const handleCloseProject = useCallback(() => {
-    if (activeProjectRef.current) {
-      dismissedProjectIdRef.current = activeProjectRef.current;
-    }
-    activeProjectRef.current = null;
-    setDiscoveredProject(null);
-  }, []);
-
   const scrollToProgress = useCallback((targetProgress: number) => {
     const maxScroll = Math.max(
       1,
@@ -90,22 +64,6 @@ export function PortfolioExperience() {
       top: Math.round(Math.min(1, Math.max(0, targetProgress)) * maxScroll),
       behavior: reduced ? "auto" : "smooth",
     });
-  }, []);
-
-  const handleJumpToProject = useCallback(
-    (index: number) => {
-      const proj = projects[index];
-      if (!proj) return;
-      dismissedProjectIdRef.current = null;
-      scrollToProgress(getProjectScrollProgress(index, projects.length));
-      activeProjectRef.current = proj.id;
-      setDiscoveredProject(proj);
-    },
-    [scrollToProgress],
-  );
-
-  const handleProjectHover = useCallback((project: Project | null) => {
-    activeProjectRef.current = project?.id ?? null;
   }, []);
 
   const handleIntroProgress = useCallback((percent: number) => {
@@ -127,18 +85,16 @@ export function PortfolioExperience() {
 
   return (
     <div className="site-shell">
-      {/* Persistent 3D WebGL stage (Universe Intro + Home Moon + Scene 1 Descent + Scene 5/6 Cozy 3D Home) */}
+      {/* Persistent 3D WebGL stage: Home Moon -> Bear jumps on Rocket -> Warp Flight -> Final Hover */}
       <div className="scene-fixed" aria-hidden>
         <PortfolioScene
           progressRef={progressRef}
-          activeProjectRef={activeProjectRef}
-          onProjectHover={handleProjectHover}
           onIntroProgress={handleIntroProgress}
           onIntroComplete={handleIntroComplete}
         />
       </div>
 
-      {/* Synchronized universe-formation loading percentage centered inside the orbiting stars */}
+      {/* Synchronized universe-formation loading percentage tucked in bottom-right corner */}
       <div
         className={`intro-loader ${introComplete ? "is-done" : ""}`}
         aria-live="polite"
@@ -152,36 +108,22 @@ export function PortfolioExperience() {
         </span>
       </div>
 
-      {/* Seamless Pixel-Art RPG Overworld Layer (Scenes 2–4) */}
-      <PixelWorld
-        progressRef={progressRef}
-        projects={projects}
-        activeProjectId={discoveredProject?.id ?? null}
-        dismissedProjectIdRef={dismissedProjectIdRef}
-        onDiscoverProject={handleDiscoverProject}
-        onSelectProject={handleSelectProject}
-      />
-
-      {/* Glassmorphic navigation reveals smoothly once the universe & bear settle */}
+      {/* Minimal borderless navigation with letter-roll hover */}
       <JourneyNav
         stage={stage}
         visible={introComplete}
         onJumpToProgress={scrollToProgress}
-        onJumpToProject={handleJumpToProject}
       />
 
-      {/* RPG-styled Project Discovery Modal */}
-      <ProjectDiscoveryPanel
-        project={discoveredProject}
-        projects={projects}
-        onClose={handleCloseProject}
-        onJumpToProject={handleJumpToProject}
+      {/* Scroll-story pacing: Home Hero -> Empty Projects / Stack / Experience -> Final Contact */}
+      <Overlay
+        introComplete={introComplete}
+        heroVisible={introComplete && stage === "home"}
+        onExploreWorks={() => scrollToProgress(0.28)}
+        onReplayJourney={() => scrollToProgress(0)}
       />
 
-      {/* Scroll-story pacing track + Final About & Contact Sanctuary */}
-      <Overlay onReplayJourney={() => scrollToProgress(0)} />
-
-      {/* Outer white-canvas rounded-rectangle matte framing all fixed & scrolled layers */}
+      {/* Outer #281B3B rounded-rectangle matte framing all fixed & scrolled layers */}
       <div className="viewport-frame" aria-hidden />
     </div>
   );

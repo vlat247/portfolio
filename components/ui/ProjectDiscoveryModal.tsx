@@ -105,9 +105,14 @@ export function ProjectDiscoveryPanel({
 
   if (!project) return null;
 
+  // Place panel opposite the building's side on the asteroid (even index = left building -> right panel;
+  // odd index = right building -> left panel) so the landmark stays unobstructed.
+  const projectIndex = projects.findIndex((p) => p.id === project.id);
+  const panelOnLeft = projectIndex % 2 === 1;
+
   return (
     <aside
-      className="rpg-panel"
+      className={`rpg-panel ${panelOnLeft ? "rpg-panel--left" : "rpg-panel--right"}`}
       role="dialog"
       aria-modal="false"
       aria-labelledby="rpg-panel-title"

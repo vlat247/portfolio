@@ -3,62 +3,77 @@
 import { useEffect, useState } from "react";
 import { SquareArrowOutUpRight } from "lucide-react";
 
-export type JourneyStage = "home" | "descent" | "pixel" | "return" | "about";
+export type JourneyStage = "home" | "works" | "stack" | "experience" | "contact";
 
 type JourneyNavProps = {
   stage: JourneyStage;
   visible: boolean;
   onJumpToProgress: (progress: number) => void;
-  onJumpToProject: (index: number) => void;
 };
 
-function formatClock(date: Date): string {
-  const weekday = date.toLocaleDateString("en-GB", { weekday: "short" });
-  const day = date.toLocaleDateString("en-GB", { day: "numeric" });
-  const month = date.toLocaleDateString("en-GB", { month: "short" });
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${weekday} ${day} ${month}, ${hours}:${minutes}`;
+function formatAstanaTime(date: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Almaty",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
+/** Staggered kinetic letter-roll label: on hover each character slides up and reappears from below. */
+function RollText({ text }: { text: string }) {
+  return (
+    <span className="roll-text">
+      <span className="sr-only">{text}</span>
+      <span className="roll-text__chars" aria-hidden="true">
+        {Array.from(text).map((char, idx) => (
+          <span
+            key={idx}
+            className="roll-char"
+            style={{ "--i": idx } as React.CSSProperties}
+          >
+            <span className="roll-char__inner">
+              <span className="roll-char__top">{char === " " ? "\u00A0" : char}</span>
+              <span className="roll-char__bot">{char === " " ? "\u00A0" : char}</span>
+            </span>
+          </span>
+        ))}
+      </span>
+    </span>
+  );
 }
 
 /**
- * Floating modular pill header inspired by the attached reference:
- * - Left white pill: selection-framed monogram + numbered navigation links
- * - Right cluster: live date/time pill, pulsing availability pill, and dark Contact CTA
+ * Minimal borderless plain-text header with kinetic letter-roll hover animations,
+ * live Astana time, availability indicator, and quick jump links.
  */
-export function JourneyNav({
-  stage,
-  visible,
-  onJumpToProgress,
-  onJumpToProject,
-}: JourneyNavProps) {
+export function JourneyNav({ stage, visible, onJumpToProgress }: JourneyNavProps) {
   const [clockText, setClockText] = useState<string>("");
 
   useEffect(() => {
-    const update = () => setClockText(formatClock(new Date()));
+    const update = () => setClockText(formatAstanaTime(new Date()));
     update();
     const id = window.setInterval(update, 15000);
     return () => window.clearInterval(id);
   }, []);
 
-  const isHomeActive = stage === "home" || stage === "descent";
-  const isWorksActive = stage === "pixel";
-  const isAboutActive = stage === "return" || stage === "about";
+  const isHomeActive = stage === "home";
+  const isWorksActive = stage === "works" || stage === "stack" || stage === "experience";
+  const isAboutActive = stage === "contact";
 
   return (
     <header
       className={`site-nav ${visible ? "is-revealed" : "is-hidden"}`}
       aria-hidden={!visible}
     >
-      {/* Left modular white pill: 247 mark + numbered nav */}
       <div className="nav-pill nav-pill--main">
         <button
           type="button"
-          className="monogram-btn"
+          className="monogram-btn roll-trigger"
           onClick={() => onJumpToProgress(0)}
           aria-label="Return to Home"
         >
-          247
+          <RollText text="247" />
         </button>
 
         <nav aria-label="Portfolio sections">
@@ -66,42 +81,42 @@ export function JourneyNav({
             <li>
               <button
                 type="button"
-                className={`nav-item ${isHomeActive ? "is-active" : ""}`}
+                className={`nav-item roll-trigger ${isHomeActive ? "is-active" : ""}`}
                 onClick={() => onJumpToProgress(0)}
               >
                 <span className="nav-item__num">1</span>
-                <span>Home</span>
+                <RollText text="Home" />
               </button>
             </li>
             <li>
               <button
                 type="button"
-                className={`nav-item ${isWorksActive ? "is-active" : ""}`}
-                onClick={() => onJumpToProject(0)}
+                className={`nav-item roll-trigger ${isWorksActive ? "is-active" : ""}`}
+                onClick={() => onJumpToProgress(0.28)}
               >
                 <span className="nav-item__num">2</span>
-                <span>Works</span>
+                <RollText text="Works" />
               </button>
             </li>
             <li>
               <button
                 type="button"
-                className={`nav-item ${isAboutActive ? "is-active" : ""}`}
-                onClick={() => onJumpToProgress(0.95)}
+                className={`nav-item roll-trigger ${isAboutActive ? "is-active" : ""}`}
+                onClick={() => onJumpToProgress(1)}
               >
                 <span className="nav-item__num">3</span>
-                <span>About</span>
+                <RollText text="About" />
               </button>
             </li>
           </ul>
         </nav>
       </div>
 
-      {/* Right modular pill cluster: live clock, availability status, and dark Contact CTA */}
       <div className="nav-cluster">
         {clockText && (
-          <div className="nav-pill nav-pill--clock" aria-label="Current local time">
-            <span>{clockText}</span>
+          <div className="nav-pill nav-pill--clock" aria-label="Current time in Astana, Kazakhstan">
+            <span className="clock-city">Astana, Kazakhstan</span>
+            <span className="clock-time">— {clockText} GMT+5</span>
           </div>
         )}
 
@@ -112,10 +127,10 @@ export function JourneyNav({
 
         <button
           type="button"
-          className="nav-pill nav-pill--cta"
+          className="nav-pill nav-pill--cta roll-trigger"
           onClick={() => onJumpToProgress(1)}
         >
-          <span>Contact Me</span>
+          <RollText text="Contact Me" />
           <SquareArrowOutUpRight size={14} strokeWidth={1.8} aria-hidden />
         </button>
       </div>
