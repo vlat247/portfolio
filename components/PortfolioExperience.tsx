@@ -1,11 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Overlay } from "@/components/ui/overlay";
-import type { Project } from "@/lib/projects";
+import { JourneyNav, type JourneyStage } from "@/components/ui/JourneyNav";
+import { ProjectDiscoveryPanel } from "@/components/ui/ProjectDiscoveryModal";
+import { PixelWorld, getProjectScrollProgress } from "@/components/scene/PixelWorld";
+import { projects, type Project } from "@/lib/projects";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -14,67 +17,141 @@ const PortfolioScene = dynamic(() => import("@/components/scene/PortfolioScene")
   loading: () => <div className="loading-screen" aria-hidden />,
 });
 
+function stageFromProgress(p: number): JourneyStage {
+  if (p < 0.05) return "home";
+  if (p < 0.23) return "descent";
+  if (p < 0.8) return "pixel";
+  if (p < 0.9) return "return";
+  return "about";
+}
+
 export function PortfolioExperience() {
   const progressRef = useRef(0);
   const activeProjectRef = useRef<string | null>(null);
-  const [activeProject, setActiveProject] = useState<Project | null>(null);
-  const [activeSection, setActiveSection] = useState<"home" | "works" | "about">("home");
+  const dismissedProjectIdRef = useRef<string | null>(null);
+  const stageRef = useRef<JourneyStage>("home");
+
+  const [stage, setStage] = useState<JourneyStage>("home");
+  const [discoveredProject, setDiscoveredProject] = useState<Project | null>(null);
+  const [introComplete, setIntroComplete] = useState(false);
 
   useEffect(() => {
-    // One ScrollTrigger drives the entire 3D story. The scene reads progress
-    // from a ref so scrolling never causes a React render.
+    // One ScrollTrigger drives the entire 3D -> Pixel RPG -> 3D journey.
+    // Continuous progress lives in a ref (zero per-frame React renders);
+    // React state only updates on discrete stage transitions.
+    const syncProgress = (p: number) => {
+      progressRef.current = p;
+      const nextStage = stageFromProgress(p);
+      if (nextStage !== stageRef.current) {
+        stageRef.current = nextStage;
+        setStage(nextStage);
+      }
+    };
+
     const trigger = ScrollTrigger.create({
       trigger: document.documentElement,
       start: "top top",
       end: "bottom bottom",
-      onUpdate: (self) => {
-        progressRef.current = self.progress;
-      },
-      onRefresh: (self) => {
-        progressRef.current = self.progress;
-      },
+      onUpdate: (self) => syncProgress(self.progress),
+      onRefresh: (self) => syncProgress(self.progress),
     });
 
     return () => trigger.kill();
   }, []);
 
-  useEffect(() => {
-    const sections = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-section]"),
-    );
-    if (!sections.length) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (!visible) return;
-        const id = visible.target.getAttribute("data-section");
-        if (id === "home" || id === "works" || id === "about") setActiveSection(id);
-      },
-      { threshold: [0.2, 0.45, 0.7] },
-    );
-
-    sections.forEach((s) => observer.observe(s));
-    return () => observer.disconnect();
+  const handleDiscoverProject = useCallback((project: Project | null) => {
+    activeProjectRef.current = project?.id ?? null;
+    setDiscoveredProject(project);
   }, []);
 
-  const handleProjectHover = (project: Project | null) => {
+  const handleSelectProject = useCallback((project: Project) => {
+    activeProjectRef.current = project.id;
+    setDiscoveredProject(project);
+  }, []);
+
+  const handleCloseProject = useCallback(() => {
+    if (activeProjectRef.current) {
+      dismissedProjectIdRef.current = activeProjectRef.current;
+    }
+    activeProjectRef.current = null;
+    setDiscoveredProject(null);
+  }, []);
+
+  const scrollToProgress = useCallback((targetProgress: number) => {
+    const maxScroll = Math.max(
+      1,
+      document.documentElement.scrollHeight - window.innerHeight,
+    );
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({
+      top: Math.round(Math.min(1, Math.max(0, targetProgress)) * maxScroll),
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }, []);
+
+  const handleJumpToProject = useCallback(
+    (index: number) => {
+      const proj = projects[index];
+      if (!proj) return;
+      dismissedProjectIdRef.current = null;
+      scrollToProgress(getProjectScrollProgress(index, projects.length));
+      activeProjectRef.current = proj.id;
+      setDiscoveredProject(proj);
+    },
+    [scrollToProgress],
+  );
+
+  const handleProjectHover = useCallback((project: Project | null) => {
     activeProjectRef.current = project?.id ?? null;
-    setActiveProject(project);
-  };
+  }, []);
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroComplete(true);
+  }, []);
 
   return (
     <div className="site-shell">
+      {/* Persistent 3D WebGL stage (Universe Intro + Home Moon + Scene 1 Descent + Scene 5/6 Cozy 3D Home) */}
       <div className="scene-fixed" aria-hidden>
         <PortfolioScene
           progressRef={progressRef}
           activeProjectRef={activeProjectRef}
           onProjectHover={handleProjectHover}
+          onIntroComplete={handleIntroComplete}
         />
       </div>
-      <Overlay activeSection={activeSection} activeProject={activeProject} />
+
+      {/* Seamless Pixel-Art RPG Overworld Layer (Scenes 2–4) */}
+      <PixelWorld
+        progressRef={progressRef}
+        projects={projects}
+        activeProjectId={discoveredProject?.id ?? null}
+        dismissedProjectIdRef={dismissedProjectIdRef}
+        onDiscoverProject={handleDiscoverProject}
+        onSelectProject={handleSelectProject}
+      />
+
+      {/* Glassmorphic navigation reveals smoothly once the universe & bear settle */}
+      <JourneyNav
+        stage={stage}
+        visible={introComplete}
+        onJumpToProgress={scrollToProgress}
+        onJumpToProject={handleJumpToProject}
+      />
+
+      {/* RPG-styled Project Discovery Modal */}
+      <ProjectDiscoveryPanel
+        project={discoveredProject}
+        projects={projects}
+        onClose={handleCloseProject}
+        onJumpToProject={handleJumpToProject}
+      />
+
+      {/* Scroll-story pacing track + Final About & Contact Sanctuary */}
+      <Overlay onReplayJourney={() => scrollToProgress(0)} />
+
+      {/* Outer white-canvas rounded-rectangle matte framing all fixed & scrolled layers */}
+      <div className="viewport-frame" aria-hidden />
     </div>
   );
 }

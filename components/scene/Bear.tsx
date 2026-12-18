@@ -7,7 +7,7 @@ import * as THREE from "three";
 type ProgressRef = React.MutableRefObject<number>;
 type WalkingRef = React.MutableRefObject<boolean>;
 
-type BearMode = "sit" | "walk" | "rest";
+type BearMode = "sit" | "walk" | "rest" | "relax";
 
 type BearRefs = {
   group?: Ref<THREE.Group>;
@@ -41,6 +41,116 @@ const LENS_BLACK = "#05060a";
 const BAND_DARK = "#141822";
 const BAND_RIM = "#434c64";
 const CUP_OUTER = "#1a1f2c";
+
+/**
+ * Builds a single continuous, seamlessly tapered smooth-shaded tube mesh along a 3D spline
+ * with hemispherical rounded end-caps — zero elbow creases or primitive seams.
+ */
+function createSmoothLimbGeometry(
+  curve: THREE.CatmullRomCurve3,
+  radiusAt: (t: number) => number,
+  tubularSegments = 24,
+  radialSegments = 14,
+) {
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  const ringStride = radialSegments + 1;
+  const p = new THREE.Vector3();
+  const v = new THREE.Vector3();
+
+  // Add subtle rounded dome cap at the paw end (t = 1) by extending 3 short rings along the end tangent
+  const capSteps = 4;
+  const totalRings = tubularSegments + capSteps;
+  const endPoint = curve.getPointAt(1);
+  const endTangent = frames.tangents[tubularSegments];
+  const endNormal = frames.normals[tubularSegments];
+  const endBinormal = frames.binormals[tubularSegments];
+  const endRadius = radiusAt(1);
+
+  for (let i = 0; i <= totalRings; i++) {
+    let normal: THREE.Vector3;
+    let binormal: THREE.Vector3;
+    let r: number;
+
+    if (i <= tubularSegments) {
+      const t = i / tubularSegments;
+      curve.getPointAt(t, p);
+      normal = frames.normals[i];
+      binormal = frames.binormals[i];
+      r = radiusAt(t);
+    } else {
+      const capT = (i - tubularSegments) / capSteps;
+      const phi = capT * (Math.PI / 2);
+      // Slightly elongated rounded paw tip along the end tangent
+      p.copy(endPoint).addScaledVector(endTangent, Math.sin(phi) * endRadius * 1.15);
+      normal = endNormal;
+      binormal = endBinormal;
+      r = Math.max(0.002, Math.cos(phi) * endRadius);
+    }
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const theta = (j / radialSegments) * Math.PI * 2;
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+      v.copy(p)
+        .addScaledVector(normal, cos * r)
+        .addScaledVector(binormal, sin * r);
+      positions.push(v.x, v.y, v.z);
+    }
+  }
+
+  for (let i = 0; i < totalRings; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * ringStride + j;
+      const b = (i + 1) * ringStride + j;
+      const c = (i + 1) * ringStride + (j + 1);
+      const d = i * ringStride + (j + 1);
+      indices.push(a, d, b);
+      indices.push(d, c, b);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSeatedArmGeometry(side: -1 | 1) {
+  // Smooth continuous sweep from inside the sloped shoulder, around the torso,
+  // and gently forward-inward onto the lap — matching the reference polar bear.
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(side * -0.04, 0.03, -0.02),
+    new THREE.Vector3(side * 0.08, -0.09, 0.04),
+    new THREE.Vector3(side * 0.115, -0.26, 0.16),
+    new THREE.Vector3(side * 0.045, -0.38, 0.32),
+    new THREE.Vector3(side * -0.035, -0.42, 0.43),
+  ]);
+  return createSmoothLimbGeometry(curve, (t) => {
+    // Wide seamless shoulder root -> smooth gentle taper -> soft plump paw swell
+    const shoulderBlend = 0.118 * (1 - smoothstep(0, 0.35, t)) + 0.092 * smoothstep(0, 0.35, t);
+    const pawSwell = 0.015 * smoothstep(0.75, 1.0, t);
+    return shoulderBlend + pawSwell;
+  });
+}
+
+function createWalkingArmGeometry(side: -1 | 1) {
+  // Gently curved hanging foreleg for the walking bear
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(side * -0.03, 0.03, 0),
+    new THREE.Vector3(side * 0.05, -0.14, 0.02),
+    new THREE.Vector3(side * 0.06, -0.34, 0.05),
+    new THREE.Vector3(side * 0.04, -0.5, 0.09),
+  ]);
+  return createSmoothLimbGeometry(curve, (t) => {
+    const base = lerp(0.11, 0.088, t);
+    const pawSwell = 0.014 * smoothstep(0.78, 1.0, t);
+    return base + pawSwell;
+  });
+}
 
 /**
  * Continuous polar-bear torso-to-neck lathe profile:
@@ -87,13 +197,14 @@ function BearModel({
   mode = "sit",
 }: BearRefs) {
   const torsoGeo = useMemo(() => createTorsoGeometry(), []);
+  const leftSeatedArmGeo = useMemo(() => createSeatedArmGeometry(-1), []);
+  const rightSeatedArmGeo = useMemo(() => createSeatedArmGeometry(1), []);
+  const leftWalkArmGeo = useMemo(() => createWalkingArmGeometry(-1), []);
+  const rightWalkArmGeo = useMemo(() => createWalkingArmGeometry(1), []);
 
   const isWalking = mode === "walk";
   const hipYaw = isWalking ? 0 : 0.56;
   const legPitch = isWalking ? 0 : -1.42;
-  const armPitch = isWalking ? 0.08 : -0.56;
-  const elbowBend = isWalking ? -0.1 : -0.34;
-  const elbowInward = isWalking ? 0.05 : 0.58;
 
   return (
     <group ref={group}>
@@ -305,58 +416,57 @@ function BearModel({
           </group>
         </group>
 
-        {/* Front forelegs (arms) sweeping from shoulders into the lap with black claws */}
+        {/* Smooth continuous spline-swept front forelegs (arms) with black claws */}
         {([-1, 1] as const).map((side) => {
           const armRef = side === -1 ? leftArm : rightArm;
+          const armGeo = isWalking
+            ? side === -1
+              ? leftWalkArmGeo
+              : rightWalkArmGeo
+            : side === -1
+              ? leftSeatedArmGeo
+              : rightSeatedArmGeo;
           return (
             <group
               key={`arm-${side}`}
               ref={armRef}
-              position={[side * 0.255, 0.71, 0.03]}
-              rotation={[armPitch, side * -0.1, side * 0.28]}
+              position={[side * 0.21, 0.72, 0.0]}
             >
-              {/* Shoulder cap */}
-              <mesh castShadow position={[0, -0.02, 0]} scale={[1.05, 1.0, 1.05]}>
-                <sphereGeometry args={[0.108, 10, 8]} />
-                <meshStandardMaterial color={FUR} roughness={0.88} />
-              </mesh>
-              {/* Upper arm */}
-              <mesh castShadow position={[0, -0.17, 0]}>
-                <capsuleGeometry args={[0.095, 0.23, 6, 10]} />
-                <meshStandardMaterial color={FUR} roughness={0.88} />
+              {/* Single seamless curved arm + paw mesh */}
+              <mesh geometry={armGeo} castShadow receiveShadow>
+                <meshStandardMaterial color={FUR_BRIGHT} roughness={0.86} />
               </mesh>
 
-              {/* Forearm & clawed front paw tucked forward onto the lap */}
-              <group
-                position={[0, -0.33, 0]}
-                rotation={[elbowBend, 0, side * -elbowInward]}
-              >
-                <mesh castShadow position={[0, -0.12, 0]}>
-                  <capsuleGeometry args={[0.088, 0.16, 6, 10]} />
-                  <meshStandardMaterial color={FUR_BRIGHT} roughness={0.88} />
-                </mesh>
-                {/* Front paw */}
-                <mesh
-                  castShadow
-                  position={[0, -0.25, 0.02]}
-                  scale={[1.04, 1.18, 0.82]}
-                >
-                  <sphereGeometry args={[0.104, 10, 8]} />
-                  <meshStandardMaterial color={FUR_BRIGHT} roughness={0.88} />
-                </mesh>
-                {/* 3 black claws on each front paw (visible at center lap) */}
-                {[-0.048, 0, 0.048].map((cx, idx) => (
+              {/* 3 crisp black claws emerging cleanly from the front paw */}
+              {isWalking ? (
+                [-0.04, 0, 0.04].map((cx, idx) => (
                   <mesh
-                    key={`fclaw-${side}-${idx}`}
+                    key={`fclaw-walk-${side}-${idx}`}
                     castShadow
-                    position={[cx, -0.34, 0.05]}
-                    rotation={[Math.PI - 0.32, 0, cx * 2.2]}
+                    position={[side * 0.04 + cx, -0.56, 0.14]}
+                    rotation={[Math.PI * 0.72, 0, -cx * 2]}
                   >
-                    <coneGeometry args={[0.024, 0.085, 5]} />
+                    <coneGeometry args={[0.02, 0.072, 5]} />
                     <meshStandardMaterial color={CLAW_BLACK} roughness={0.35} />
                   </mesh>
-                ))}
-              </group>
+                ))
+              ) : (
+                [-0.044, 0, 0.044].map((offset, idx) => (
+                  <mesh
+                    key={`fclaw-sit-${side}-${idx}`}
+                    castShadow
+                    position={[
+                      side * -0.102 + offset * 0.78,
+                      -0.462 - Math.abs(offset) * 0.15,
+                      0.522 + offset * side * 0.52,
+                    ]}
+                    rotation={[Math.PI / 2 + 0.34, 0, side * 0.56 - offset * 2.2]}
+                  >
+                    <coneGeometry args={[0.023, 0.082, 5]} />
+                    <meshStandardMaterial color={CLAW_BLACK} roughness={0.35} />
+                  </mesh>
+                ))
+              )}
             </group>
           );
         })}
@@ -417,7 +527,7 @@ function BearModel({
   );
 }
 
-/** Animated bear used in the home (sitting) and works (walking) sections. */
+/** Animated bear used in the home (sitting -> standing on descent), works (walking), and cozy home (relaxing). */
 export function Bear({
   progressRef,
   walkingRef,
@@ -440,61 +550,104 @@ export function Bear({
   useFrame((state) => {
     const t = state.clock.elapsedTime;
     const p = progressRef.current;
+
+    if (mode === "sit") {
+      // Scene 1 (0.07 -> 0.19): smooth cinematic sit -> stand transition on the moon
+      const stand = smoothstep(0.07, 0.19, p);
+      const stepPhase = smoothstep(0.16, 0.24, p);
+      const stepSwing = stepPhase * Math.sin(t * 6.5) * 0.35;
+      walkingRef.current = stand > 0.5;
+
+      if (group.current) {
+        const idleBob = Math.sin(t * 1.5) * 0.008 * (1 - stand);
+        const stepBob = stepPhase * Math.abs(Math.sin(t * 6.5)) * 0.025;
+        // Raise smoothly as legs rotate down underneath the bear
+        group.current.position.y = idleBob + lerp(0, 0.34, stand) + stepBob;
+        group.current.rotation.x = 0;
+        group.current.position.z = 0;
+      }
+
+      if (torso.current) {
+        const grooveX = Math.sin(t * 2.4) * 0.018 * (1 - stand);
+        const grooveZ = Math.sin(t * 1.2) * 0.015 * (1 - stand);
+        torso.current.rotation.x = lerp(-0.06, 0.04, stand) + grooveX;
+        torso.current.rotation.z = grooveZ;
+      }
+
+      if (head.current) {
+        head.current.rotation.x = 0.04 + Math.sin(t * 2.4 - 0.35) * 0.045 * (1 - stand * 0.5);
+        head.current.rotation.y = Math.sin(t * 0.65) * 0.08;
+        head.current.rotation.z = -0.03 + Math.sin(t * 1.2) * 0.025;
+      }
+
+      const groove = Math.sin(t * 2.4) * 0.022 * (1 - stand);
+      if (leftLegYaw.current) leftLegYaw.current.rotation.y = lerp(-0.56, 0, stand);
+      if (rightLegYaw.current) rightLegYaw.current.rotation.y = lerp(0.56, 0, stand);
+      if (leftLeg.current) leftLeg.current.rotation.x = lerp(-1.42 + groove, stepSwing, stand);
+      if (rightLeg.current) rightLeg.current.rotation.x = lerp(-1.42 - groove * 0.8, -stepSwing, stand);
+      if (leftArm.current) leftArm.current.rotation.x = lerp(groove * 0.5, 0.25 - stepSwing * 0.5, stand);
+      if (rightArm.current) rightArm.current.rotation.x = lerp(groove * 0.5, 0.25 + stepSwing * 0.5, stand);
+      return;
+    }
+
+    if (mode === "relax") {
+      // Scene 5 -> 6 (0.84 -> 0.94): arrives standing, then sits down & relaxes on the cozy pillow
+      const sitDown = smoothstep(0.84, 0.93, p);
+      const settleBack = smoothstep(0.9, 0.97, p);
+      const arriveWalk = (1 - sitDown) * Math.sin(t * 5.2) * 0.28;
+
+      if (group.current) {
+        const breathe = Math.sin(t * 1.4) * 0.01 * sitDown;
+        group.current.position.y = lerp(0.32, 0.0, sitDown) + breathe;
+        group.current.rotation.x = lerp(0, -0.18, settleBack);
+        group.current.position.z = lerp(-0.18, 0.04, sitDown);
+      }
+
+      if (torso.current) {
+        torso.current.rotation.x = lerp(0.03, -0.14, sitDown) + Math.sin(t * 1.8) * 0.016;
+        torso.current.rotation.z = Math.sin(t * 0.9) * 0.018;
+      }
+
+      if (head.current) {
+        head.current.rotation.x = 0.05 + Math.sin(t * 1.8 - 0.3) * 0.04;
+        head.current.rotation.y = Math.sin(t * 0.5) * 0.1;
+        head.current.rotation.z = -0.04 + Math.sin(t * 0.8) * 0.03;
+      }
+
+      if (leftLegYaw.current) leftLegYaw.current.rotation.y = lerp(0, -0.56, sitDown);
+      if (rightLegYaw.current) rightLegYaw.current.rotation.y = lerp(0, 0.56, sitDown);
+      if (leftLeg.current) leftLeg.current.rotation.x = lerp(arriveWalk, -1.42, sitDown);
+      if (rightLeg.current) rightLeg.current.rotation.x = lerp(-arriveWalk, -1.42, sitDown);
+      if (leftArm.current) leftArm.current.rotation.x = lerp(-arriveWalk * 0.4, 0.02, sitDown);
+      if (rightArm.current) rightArm.current.rotation.x = lerp(arriveWalk * 0.4, 0.02, sitDown);
+      return;
+    }
+
     const walkPhase = smoothstep(0.42, 0.78, p);
     const isWalking = mode === "walk" || (walkPhase > 0.01 && walkPhase < 0.99);
     walkingRef.current = isWalking;
     const rest = mode === "walk" ? smoothstep(0.86, 0.96, p) : 0;
 
     if (group.current) {
-      if (mode === "sit") {
-        // Gentle breathing / chill float in place on the asteroid
-        group.current.position.y = Math.sin(t * 1.5) * 0.008;
-        group.current.rotation.x = 0;
-        group.current.position.z = 0;
-      } else {
-        const walkBob = isWalking ? Math.abs(Math.sin(t * 6.5)) * 0.035 : 0;
-        // Raise walking bear slightly so upright feet touch the asteroid road
-        group.current.position.y = 0.32 + walkBob + lerp(0, -0.18, rest);
-        group.current.rotation.x = lerp(0, -Math.PI / 2.35, rest);
-        group.current.position.z = lerp(0, 0.16, rest);
-      }
-    }
-
-    if (torso.current && mode === "sit") {
-      // Subtle chill groove as if listening to music on headphones
-      torso.current.rotation.x = -0.06 + Math.sin(t * 2.4) * 0.018;
-      torso.current.rotation.z = Math.sin(t * 1.2) * 0.015;
+      const walkBob = isWalking ? Math.abs(Math.sin(t * 6.5)) * 0.035 : 0;
+      group.current.position.y = 0.32 + walkBob + lerp(0, -0.18, rest);
+      group.current.rotation.x = lerp(0, -Math.PI / 2.35, rest);
+      group.current.position.z = lerp(0, 0.16, rest);
     }
 
     if (head.current) {
-      if (mode === "sit") {
-        // Chill rhythmic head nod to the beat + gentle look around
-        head.current.rotation.x = 0.04 + Math.sin(t * 2.4 - 0.35) * 0.045;
-        head.current.rotation.y = Math.sin(t * 0.65) * 0.08;
-        head.current.rotation.z = -0.03 + Math.sin(t * 1.2) * 0.025;
-      } else {
-        head.current.rotation.y = Math.sin(t * 0.8) * 0.06;
-        head.current.rotation.x = Math.sin(t * 1.5) * 0.03 - lerp(0, 0.1, rest);
-        head.current.rotation.z = -0.03 + Math.sin(t * 0.9) * 0.02;
-      }
+      head.current.rotation.y = Math.sin(t * 0.8) * 0.06;
+      head.current.rotation.x = Math.sin(t * 1.5) * 0.03 - lerp(0, 0.1, rest);
+      head.current.rotation.z = -0.03 + Math.sin(t * 0.9) * 0.02;
     }
 
-    if (mode === "walk") {
-      const swing = isWalking ? Math.sin(t * 6.5) * 0.55 * (1 - rest) : 0;
-      if (leftLegYaw.current) leftLegYaw.current.rotation.y = lerp(0, -0.5, rest);
-      if (rightLegYaw.current) rightLegYaw.current.rotation.y = lerp(0, 0.5, rest);
-      if (leftLeg.current) leftLeg.current.rotation.x = lerp(swing, -1.35, rest);
-      if (rightLeg.current) rightLeg.current.rotation.x = lerp(-swing, -1.35, rest);
-      if (leftArm.current) leftArm.current.rotation.x = 0.08 - swing * 0.65 - lerp(0, 0.3, rest);
-      if (rightArm.current) rightArm.current.rotation.x = 0.08 + swing * 0.65 - lerp(0, 0.3, rest);
-    } else {
-      // Subtle idle paw & foot vibe while seated
-      const groove = Math.sin(t * 2.4) * 0.022;
-      if (leftLeg.current) leftLeg.current.rotation.x = -1.42 + groove;
-      if (rightLeg.current) rightLeg.current.rotation.x = -1.42 - groove * 0.8;
-      if (leftArm.current) leftArm.current.rotation.x = -0.56 + groove * 0.6;
-      if (rightArm.current) rightArm.current.rotation.x = -0.56 + groove * 0.6;
-    }
+    const swing = isWalking ? Math.sin(t * 6.5) * 0.55 * (1 - rest) : 0;
+    if (leftLegYaw.current) leftLegYaw.current.rotation.y = lerp(0, -0.5, rest);
+    if (rightLegYaw.current) rightLegYaw.current.rotation.y = lerp(0, 0.5, rest);
+    if (leftLeg.current) leftLeg.current.rotation.x = lerp(swing, -1.35, rest);
+    if (rightLeg.current) rightLeg.current.rotation.x = lerp(-swing, -1.35, rest);
+    if (leftArm.current) leftArm.current.rotation.x = -swing * 0.65 - lerp(0, 0.3, rest);
+    if (rightArm.current) rightArm.current.rotation.x = swing * 0.65 - lerp(0, 0.3, rest);
   });
 
   return (

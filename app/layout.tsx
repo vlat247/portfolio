@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
-import { GeistSans } from "geist/font/sans";
+import { Darker_Grotesque } from "next/font/google";
 import { GeistMono } from "geist/font/mono";
 import "@/styles/globals.scss";
+
+const darkerGrotesque = Darker_Grotesque({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-darker-grotesque",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -24,7 +31,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}
+      className={`${darkerGrotesque.variable} ${GeistMono.variable} antialiased`}
     >
       <body>{children}</body>
     </html>

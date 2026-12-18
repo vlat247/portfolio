@@ -6,6 +6,9 @@
   --ink: #f4f1eb;
   --muted: rgba(244, 241, 235, 0.62);
   --line: rgba(244, 241, 235, 0.16);
+  --canvas-bg: #000000;
+  --frame-gap: clamp(10px, 1.35vw, 18px);
+  --frame-radius: clamp(16px, 1.8vw, 24px);
 }
 
 *,
@@ -19,17 +22,15 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background: var(--bg);
+  background: var(--canvas-bg);
   color: var(--ink);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-darker-grotesque), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
 
 body {
-  background:
-    radial-gradient(ellipse 90% 60% at 50% -10%, #22163a 0%, transparent 60%),
-    linear-gradient(180deg, #0d0918 0%, #05040a 100%);
+  background: var(--canvas-bg);
 }
 
 a {
@@ -64,9 +65,22 @@ canvas {
 
 .scene-fixed {
   position: fixed;
-  inset: 0;
+  inset: var(--frame-gap);
   z-index: 0;
+  border-radius: var(--frame-radius);
+  overflow: hidden;
+  background: var(--bg);
   pointer-events: none;
+}
+
+/* White gallery-canvas matte framing the whole experience as a rounded rectangle */
+.viewport-frame {
+  position: fixed;
+  inset: var(--frame-gap);
+  z-index: 40;
+  border-radius: var(--frame-radius);
+  pointer-events: none;
+  box-shadow: 0 0 0 100vmax var(--canvas-bg);
 }
 
 .scene-fixed canvas {
