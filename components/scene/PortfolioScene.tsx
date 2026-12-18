@@ -11,12 +11,15 @@ import starsVertex from "@/shaders/stars.vert.glsl";
 import starsFragment from "@/shaders/stars.frag.glsl";
 import { Bear } from "./Bear";
 import { Rocket } from "./Rocket";
+import { ProjectStars } from "./ProjectStars";
 import { StackIcons } from "./StackIcons";
 
 type SceneProps = {
   progressRef: React.MutableRefObject<number>;
   onIntroProgress?: (percent: number) => void;
   onIntroComplete?: () => void;
+  selectedProjectId?: string | null;
+  onSelectProject?: (id: string) => void;
 };
 
 type IntroState = {
@@ -118,6 +121,14 @@ const MOON_CRATERS: CraterSpec[] = [
   { dir: [-0.58, -0.42, -0.70], radius: 0.19, depth: 0.095, rim: 0.022 },
 ];
 
+/** Shared synchronized loop-de-loop phase so Rocket, WarpStars & Nebula move as one world. */
+function getLoopState(p: number) {
+  const pullBack = smoothstep(0.695, 0.73, p) * (1 - smoothstep(0.898, 0.932, p));
+  const loopT = smoothstep(0.722, 0.905, p);
+  const theta = loopT * Math.PI * 2;
+  return { pullBack, loopT, theta };
+}
+
 function createMoonGeometry() {
   const geo = new THREE.IcosahedronGeometry(MOON_RADIUS, 5);
   const pos = geo.getAttribute("position");
@@ -188,6 +199,188 @@ function createMoonGeometry() {
   return geo;
 }
 
+/** Deterministic 3D value noise for 100% seamless spherical asteroid regolith textures. */
+function hash3(x: number, y: number, z: number) {
+  const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+  return h - Math.floor(h);
+}
+
+function noise3(x: number, y: number, z: number) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fy = y - iy;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const uz = fz * fz * (3 - 2 * fz);
+
+  const n000 = hash3(ix, iy, iz);
+  const n100 = hash3(ix + 1, iy, iz);
+  const n010 = hash3(ix, iy + 1, iz);
+  const n110 = hash3(ix + 1, iy + 1, iz);
+  const n001 = hash3(ix, iy, iz + 1);
+  const n101 = hash3(ix + 1, iy, iz + 1);
+  const n011 = hash3(ix, iy + 1, iz + 1);
+  const n111 = hash3(ix + 1, iy + 1, iz + 1);
+
+  const x00 = lerp(n000, n100, ux);
+  const x10 = lerp(n010, n110, ux);
+  const x01 = lerp(n001, n101, ux);
+  const x11 = lerp(n011, n111, ux);
+  return lerp(lerp(x00, x10, uy), lerp(x01, x11, uy), uz);
+}
+
+function fbm3(x: number, y: number, z: number) {
+  let v = 0;
+  let amp = 0.52;
+  let freq = 1;
+  for (let i = 0; i < 4; i++) {
+    v += amp * noise3(x * freq, y * freq, z * freq);
+    freq *= 2.08;
+    amp *= 0.5;
+  }
+  return v;
+}
+
+/**
+ * Generates seamless equirectangular albedo, bump, and roughness textures
+ * evaluated directly on the 3D unit sphere (zero UV seams, crisp rocky grain & micro-pockmarks).
+ */
+function createMoonTextures() {
+  const w = 384;
+  const h = 192;
+  const rand = seededRandom(4093);
+
+  // Scatter 44 small rocky micro-pockmarks across the sphere
+  const microCraters = Array.from({ length: 44 }, () => {
+    const theta = rand() * Math.PI * 2;
+    const z = rand() * 2 - 1;
+    const rXY = Math.sqrt(Math.max(0, 1 - z * z));
+    return {
+      x: rXY * Math.cos(theta),
+      y: z,
+      z: rXY * Math.sin(theta),
+      rad: 0.045 + rand() * 0.085,
+      strength: 0.45 + rand() * 0.55,
+    };
+  });
+
+  const colorCanvas = document.createElement("canvas");
+  colorCanvas.width = w;
+  colorCanvas.height = h;
+  const colorCtx = colorCanvas.getContext("2d");
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = w;
+  bumpCanvas.height = h;
+  const bumpCtx = bumpCanvas.getContext("2d");
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = w;
+  roughCanvas.height = h;
+  const roughCtx = roughCanvas.getContext("2d");
+
+  if (colorCtx && bumpCtx && roughCtx) {
+    const colImg = colorCtx.createImageData(w, h);
+    const bmpImg = bumpCtx.createImageData(w, h);
+    const rghImg = roughCtx.createImageData(w, h);
+    const colData = colImg.data;
+    const bmpData = bmpImg.data;
+    const rghData = rghImg.data;
+
+    for (let py = 0; py < h; py++) {
+      // Match Three.js IcosahedronGeometry spherical UV convention
+      const v = 1 - (py + 0.5) / h;
+      const phi = (1 - v) * Math.PI;
+      const sinPhi = Math.sin(phi);
+      const ny = Math.cos(phi);
+
+      for (let px = 0; px < w; px++) {
+        const u = (px + 0.5) / w;
+        const theta = u * Math.PI * 2;
+        const nx = sinPhi * Math.cos(theta);
+        const nz = sinPhi * Math.sin(theta);
+
+        // Multi-scale rocky regolith relief + fine stone speckle
+        const broad = fbm3(nx * 3.4 + 4.2, ny * 3.4 - 1.7, nz * 3.4 + 2.5);
+        const grit = noise3(nx * 24.0 + 9.1, ny * 24.0 + 3.7, nz * 24.0 - 6.4);
+        const speckle = noise3(nx * 52.0 - 2.3, ny * 52.0 + 8.4, nz * 52.0 + 1.9);
+
+        let height = broad * 0.58 + grit * 0.28 + speckle * 0.14;
+        let shade = 0.84 + broad * 0.24 + (grit - 0.5) * 0.14 + (speckle - 0.5) * 0.08;
+
+        // Subtle micro-pockmarks & rocky rims baked into bump + tone
+        for (let c = 0; c < microCraters.length; c++) {
+          const mc = microCraters[c];
+          const dot = nx * mc.x + ny * mc.y + nz * mc.z;
+          // Quick cosine rejection before acos
+          if (dot > 0.96) {
+            const ang = Math.acos(Math.min(1, dot));
+            const k = ang / mc.rad;
+            if (k < 1.32) {
+              if (k < 1.0) {
+                const pit = (1 - k * k) * mc.strength;
+                height -= pit * 0.42;
+                shade -= pit * 0.2;
+              } else {
+                const rimT = (k - 1.0) / 0.32;
+                const rim = Math.sin(rimT * Math.PI) * mc.strength;
+                height += rim * 0.16;
+                shade += rim * 0.08;
+              }
+            }
+          }
+        }
+
+        const idx = (py * w + px) * 4;
+
+        // Slight cool-mineral tint variation so it blends naturally with existing lunar vertexColors
+        const cVal = clamp01(shade);
+        colData[idx] = Math.round(clamp01(cVal * 0.99) * 255);
+        colData[idx + 1] = Math.round(clamp01(cVal * 0.995) * 255);
+        colData[idx + 2] = Math.round(clamp01(cVal * 1.02) * 255);
+        colData[idx + 3] = 255;
+
+        const bByte = Math.round(clamp01(height) * 255);
+        bmpData[idx] = bByte;
+        bmpData[idx + 1] = bByte;
+        bmpData[idx + 2] = bByte;
+        bmpData[idx + 3] = 255;
+
+        const rByte = Math.round(clamp01(0.86 + (1 - broad) * 0.14 - (speckle - 0.5) * 0.06) * 255);
+        rghData[idx] = rByte;
+        rghData[idx + 1] = rByte;
+        rghData[idx + 2] = rByte;
+        rghData[idx + 3] = 255;
+      }
+    }
+
+    colorCtx.putImageData(colImg, 0, 0);
+    bumpCtx.putImageData(bmpImg, 0, 0);
+    roughCtx.putImageData(rghImg, 0, 0);
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.needsUpdate = true;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  roughnessMap.needsUpdate = true;
+
+  return { map, bumpMap, roughnessMap };
+}
+
 function Moon({
   introRef,
   progressRef,
@@ -196,17 +389,23 @@ function Moon({
   progressRef: React.MutableRefObject<number>;
 }) {
   const moonGeo = useMemo(() => createMoonGeometry(), []);
+  const moonTex = useMemo(() => createMoonTextures(), []);
   const meshRef = useRef<THREE.Mesh>(null);
   const matRef = useRef<THREE.MeshStandardMaterial>(null);
 
   useEffect(() => {
-    return () => moonGeo.dispose();
-  }, [moonGeo]);
+    return () => {
+      moonGeo.dispose();
+      moonTex.map.dispose();
+      moonTex.bumpMap.dispose();
+      moonTex.roughnessMap.dispose();
+    };
+  }, [moonGeo, moonTex]);
 
   useFrame(() => {
     const p = clamp01(progressRef.current);
-    // Disappear cleanly right as the bear lifts off the moon (p = 0.13 -> 0.215)
-    const departFade = 1 - smoothstep(0.13, 0.215, p);
+    // Disappear cleanly right as the bear lifts off the moon (p = 0.07 -> 0.12)
+    const departFade = 1 - smoothstep(0.07, 0.12, p);
     const rev = introRef.current.moonReveal * departFade;
 
     if (meshRef.current) {
@@ -231,7 +430,11 @@ function Moon({
         <meshStandardMaterial
           ref={matRef}
           vertexColors
-          roughness={0.96}
+          map={moonTex.map}
+          bumpMap={moonTex.bumpMap}
+          bumpScale={0.075}
+          roughnessMap={moonTex.roughnessMap}
+          roughness={0.98}
           metalness={0.04}
           transparent
           opacity={0}
@@ -256,7 +459,7 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
   const material = useRef<THREE.ShaderMaterial>(null);
   const smoothPointer = useRef(new THREE.Vector2(0.5, 0.5));
   const smoothVel = useRef(new THREE.Vector2(0, 0));
-  const flightDrift = useRef(0);
+  const flightDrift = useRef(new THREE.Vector2(0, 0));
   const reducedMotion = useReducedMotion();
   const nextWaveSlot = useRef(0);
   const wavesRef = useRef<NebulaWaveSlot[]>(
@@ -276,7 +479,7 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
       uPointerVel: { value: new THREE.Vector2(0, 0) },
       uPixelSize: { value: BEAR_PIXEL_SIZE },
       uScroll: { value: 0.0 },
-      uFlightDrift: { value: 0.0 },
+      uFlightDrift: { value: new THREE.Vector2(0, 0) },
       uWaves: {
         value: Array.from(
           { length: NEBULA_WAVE_COUNT },
@@ -330,10 +533,19 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
     smoothVel.current.x = lerp(smoothVel.current.x, dx * 6.5, 0.12);
     smoothVel.current.y = lerp(smoothVel.current.y, dy * 6.5, 0.12);
 
-    // Continuous gentle nebula drift backward while flying & hovering at Contact
-    const inFlight = smoothstep(0.14, 0.28, p);
-    const atContact = smoothstep(0.84, 0.96, p);
-    flightDrift.current += dt * lerp(0.06, lerp(1.15, 0.45, atContact), inFlight);
+    // Continuous nebula drift along the rocket's exact 2D heading (including full 360 loop!)
+    const inFlight = smoothstep(0.075, 0.155, p);
+    const atContact = smoothstep(0.925, 0.975, p);
+    const { pullBack: loopEnv, theta: loopTheta } = getLoopState(p);
+    const driftSpeed =
+      lerp(0.06, lerp(1.15, 0.45, atContact), inFlight) * (1 + loopEnv * 1.15);
+    flightDrift.current.x += dt * driftSpeed * Math.cos(loopTheta);
+    flightDrift.current.y += dt * driftSpeed * Math.sin(loopTheta);
+
+    // Analytic scroll-locked 2D loop offset so scrubbing through the loop visibly sweeps the whole nebula
+    const loopSkyRadius = 2.9 * loopEnv;
+    const loopPanX = Math.sin(loopTheta) * loopSkyRadius;
+    const loopPanY = (1 - Math.cos(loopTheta)) * loopSkyRadius;
 
     // Advance active click dither waves
     const waveUniforms = mat.uniforms.uWaves.value as THREE.Vector4[];
@@ -361,7 +573,10 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
     mat.uniforms.uPointerVel.value.copy(smoothVel.current);
     mat.uniforms.uPixelSize.value = BEAR_PIXEL_SIZE;
     mat.uniforms.uScroll.value = p;
-    mat.uniforms.uFlightDrift.value = flightDrift.current;
+    mat.uniforms.uFlightDrift.value.set(
+      flightDrift.current.x + loopPanX,
+      flightDrift.current.y + loopPanY,
+    );
   });
 
   return (
@@ -543,13 +758,16 @@ function WarpStars({
   }, [count]);
 
   const xPositionsRef = useRef<Float32Array>(new Float32Array(count));
+  const yPositionsRef = useRef<Float32Array>(new Float32Array(count));
 
   useEffect(() => {
     const mesh = meshRef.current;
     const xs = xPositionsRef.current;
+    const ys = yPositionsRef.current;
     const col = new THREE.Color();
     stars.forEach((s, i) => {
       xs[i] = s.initX;
+      ys[i] = s.y;
       if (mesh) {
         col.set(s.color);
         mesh.setColorAt(i, col);
@@ -566,23 +784,40 @@ function WarpStars({
     const p = clamp01(progressRef.current);
 
     // Appear smoothly once the rocket launches; stay streaming backward on the final Contact screen
-    const visibility = smoothstep(0.16, 0.29, p);
+    const visibility = smoothstep(0.085, 0.165, p);
     mesh.visible = visibility > 0.01;
     if (!mesh.visible) return;
 
-    const atFinalStop = smoothstep(0.84, 0.96, p);
-    const baseSpeed = lerp(17.5, 9.5, atFinalStop) + scrollSpeedRef.current * 22.0;
-    const stretchFactor = lerp(1.18, 0.64, atFinalStop) + scrollSpeedRef.current * 1.45;
+    const atFinalStop = smoothstep(0.925, 0.975, p);
+    const { pullBack: loopEnv, theta: loopTheta } = getLoopState(p);
+    const loopBoost = 1 + loopEnv * 0.55;
+    const baseSpeed =
+      (lerp(17.5, 9.5, atFinalStop) + scrollSpeedRef.current * 24.0) * loopBoost;
+    const stretchFactor =
+      (lerp(1.18, 0.64, atFinalStop) + scrollSpeedRef.current * 1.45) * (1 + loopEnv * 0.35);
+
+    // Stream stars opposite the rocket's exact heading vector (rotates full 360 during loop-de-loop!)
+    const dirX = Math.cos(loopTheta);
+    const dirY = Math.sin(loopTheta);
     const xs = xPositionsRef.current;
+    const ys = yPositionsRef.current;
 
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      let nextX = xs[i] - dt * baseSpeed * s.speed;
-      if (nextX < -16) {
-        nextX += 32;
-      }
+      const step = dt * baseSpeed * s.speed;
+      let nextX = xs[i] - dirX * step;
+      let nextY = ys[i] - dirY * step;
+
+      if (nextX < -16) nextX += 32;
+      else if (nextX > 16) nextX -= 32;
+
+      if (nextY < -7.0) nextY += 16.5;
+      else if (nextY > 9.5) nextY -= 16.5;
+
       xs[i] = nextX;
-      dummy.position.set(nextX, s.y, s.z);
+      ys[i] = nextY;
+      dummy.position.set(nextX, nextY, s.z);
+      dummy.rotation.set(0, 0, loopTheta);
       const len = Math.max(0.05, s.baseLen * stretchFactor * visibility);
       const th = s.thickness * visibility;
       dummy.scale.set(len, th, th);
@@ -818,6 +1053,8 @@ function SceneRig({
   clickBurstRef,
   onIntroProgress,
   onIntroComplete,
+  selectedProjectId = null,
+  onSelectProject,
 }: SceneProps & {
   introRef: React.MutableRefObject<IntroState>;
   clickBurstRef: React.MutableRefObject<ClickPixelBurst>;
@@ -1010,16 +1247,22 @@ function SceneRig({
     lookHome.current.set(homeOffsetX * 0.95, 1.76, 0);
     intro.orbitCenter.copy(lookHome.current);
 
-    // Phase blends along scroll [0..1] — generous runway so rocket swoop & bear jump feel unhurried
-    const rocketArrival = smoothstep(0.035, 0.165, p); // rocket swoops down smoothly above moon
-    const bearJump = smoothstep(0.125, 0.27, p);       // graceful parabolic leap onto rocket saddle
-    const liftoff = smoothstep(0.21, 0.34, p);         // camera tracks full-speed flight
-    const cruiseU = clamp01((p - 0.26) / 0.6);         // 0..1 across Projects, Stack, Experience
-    const finalStop = smoothstep(0.84, 0.96, p);       // movement stops smoothly at final Contact screen
+    // Phase blends along scroll [0..1] across the 1600svh journey:
+    // Home -> Launch -> Open Sky -> Constellation Stars -> Open Sky -> Stack Tools -> Slow 360 Loop -> Experience -> Contact
+    const rocketArrival = smoothstep(0.018, 0.09, p);  // rocket swoops down smoothly above moon
+    const bearJump = smoothstep(0.066, 0.145, p);      // graceful parabolic leap onto rocket saddle
+    const liftoff = smoothstep(0.112, 0.182, p);       // camera tracks full-speed flight
+    const cruiseU = clamp01((p - 0.14) / 0.785);       // 0..1 across Constellation, Tools, Loop, Experience
+    const finalStop = smoothstep(0.925, 0.975, p);     // movement stops smoothly at final Contact screen
+
+    // Slow, unhurried pull-back 360 loop-de-loop right after Stack Tools (p = 0.695 -> 0.908)
+    // Background warp stars & dithered cosmic nebula rotate and stream opposite the rocket's exact heading!
+    const { pullBack: loopPullBack, loopT, theta: loopTheta } = getLoopState(p);
+    const loopRadius = isNarrow ? 0.76 : 1.04;
 
     // 1. Cratered Moon: stays anchored at Home, then drops away & vanishes right as the bear jumps!
     if (moonGroup.current) {
-      const moonDrop = smoothstep(0.13, 0.22, p);
+      const moonDrop = smoothstep(0.07, 0.12, p);
       moonGroup.current.visible = moonDrop < 0.99;
       moonGroup.current.position.set(
         lerp(0, -4.6, moonDrop),
@@ -1062,36 +1305,58 @@ function SceneRig({
       const preY = lerp(3.4, launchY, rocketArrival) + highArcLift;
       const preZ = lerp(0.95, launchZ, rocketArrival);
 
-      const flightX = lerp(weaveX, finalX, finalStop);
-      const flightY = lerp(weaveY, finalY, finalStop);
-      const flightZ = lerp(weaveZ, finalZ, finalStop);
+      const baseFlightX = lerp(weaveX, finalX, finalStop);
+      const baseFlightY = lerp(weaveY, finalY, finalStop);
+      const baseFlightZ = lerp(weaveZ, finalZ, finalStop);
 
-      const hoverBob = Math.sin(t * 1.9) * lerp(0.08, 0.045, finalStop);
+      // Pull slightly back in Z, center X, dip slightly, and trace a smooth unhurried 360 circle
+      // while the stars and cosmic nebula sweep 360 degrees opposite our flight vector!
+      const loopBaseX = 0.0;
+      const loopBaseY = isNarrow ? 0.45 : 0.28;
+      const loopBaseZ = -1.45;
+      const flightX =
+        lerp(baseFlightX, loopBaseX, loopPullBack) +
+        Math.sin(loopTheta) * loopRadius * loopPullBack;
+      const flightY =
+        lerp(baseFlightY, loopBaseY, loopPullBack) +
+        (1 - Math.cos(loopTheta)) * loopRadius * loopPullBack;
+      const flightZ = lerp(baseFlightZ, loopBaseZ, loopPullBack);
+
+      const hoverBob = Math.sin(t * 1.9) * lerp(0.08, 0.045, finalStop) * (1 - loopPullBack);
       const rx = lerp(preX, flightX, liftoff);
       const ry = lerp(preY, flightY, liftoff) + hoverBob * liftoff;
       const rz = lerp(preZ, flightZ, liftoff);
 
       rocketGroup.current.position.set(rx, ry, rz);
 
-      // Gentle swoop-down nose angle on arrival, dynamic banking in flight, level at final stop
+      // Gentle swoop-down nose angle on arrival, dynamic banking in flight, pure vertical 360 loop, level at stop
       const arrivalPitch = lerp(-0.24, 0.06, rocketArrival);
       const bankPitch =
         Math.cos(cruiseU * Math.PI * 3.0) * 0.16 * (1 - finalStop) +
         Math.sin(t * 1.9) * 0.03;
+      const flightPitch = bankPitch * (1 - loopPullBack) + loopTheta;
       const bankRoll =
-        -Math.cos(cruiseU * Math.PI * 2.0 + 0.35) * 0.18 * (1 - finalStop);
-      const yawAngle = lerp(0.18, lerp(-0.14, -0.32, finalStop), liftoff);
+        -Math.cos(cruiseU * Math.PI * 2.0 + 0.35) * 0.18 * (1 - finalStop) * (1 - loopPullBack) +
+        Math.sin(loopTheta) * 0.1 * loopPullBack;
+      const yawAngle = lerp(
+        0.18,
+        lerp(-0.14, -0.32, finalStop) * (1 - loopPullBack) -
+          Math.sin(loopT * Math.PI) * 0.12 * loopPullBack,
+        liftoff,
+      );
 
       rocketGroup.current.rotation.set(
         bankRoll * liftoff,
         yawAngle,
-        lerp(arrivalPitch, bankPitch, liftoff),
+        lerp(arrivalPitch, flightPitch, liftoff),
       );
       rocketGroup.current.scale.setScalar(lerp(0.65, isNarrow ? 0.72 : 0.88, rocketArrival));
       rocketGroup.current.updateMatrixWorld(true);
 
-      // Thruster intensity: flares brightly during liftoff & fast scroll, settles to calm glow at stop
-      const cruiseThrust = lerp(0.9, 0.35, finalStop) + scrollSpeedRef.current * 0.65;
+      // Thruster intensity: roars brightly across the slow 360 loop, settles to calm glow at stop
+      const loopFlare = Math.sin(loopT * Math.PI) * 0.85 * loopPullBack;
+      const cruiseThrust =
+        lerp(0.9, 0.35, finalStop) + scrollSpeedRef.current * 0.65 + loopFlare;
       thrustRef.current = lerp(0.32, cruiseThrust, liftoff);
     }
 
@@ -1124,12 +1389,24 @@ function SceneRig({
       bearRoot.current.scale.setScalar(lerp(1.15, riderScale, bearJump));
     }
 
-    // 4. Camera framing: Preserved Home bottom-left -> cinematic flight tracking -> serene final Contact shot
+    // 4. Camera framing: Preserved Home bottom-left -> cinematic flight tracking -> gentle 360 loop follow -> serene final Contact shot
     desiredCam.current.copy(camHome.current).lerp(CAM_FLIGHT, liftoff);
     desiredCam.current.lerp(CAM_FINAL, finalStop);
 
     desiredLook.current.copy(lookHome.current).lerp(LOOK_FLIGHT, liftoff);
     desiredLook.current.lerp(LOOK_FINAL, finalStop);
+
+    // Subtle smooth camera breathing & tracking follow across the 360 loop-de-loop
+    if (loopPullBack > 0.001) {
+      const camFollowX = Math.sin(loopTheta) * 0.24 * loopPullBack;
+      const camFollowY = (1 - Math.cos(loopTheta)) * 0.16 * loopPullBack;
+      const camBreathZ = Math.sin(loopT * Math.PI) * 0.36 * loopPullBack;
+      desiredCam.current.x += camFollowX;
+      desiredCam.current.y += camFollowY;
+      desiredCam.current.z += camBreathZ;
+      desiredLook.current.x += camFollowX * 0.65;
+      desiredLook.current.y += camFollowY * 0.75;
+    }
 
     if (isNarrow && liftoff > 0.1) {
       desiredCam.current.x = lerp(desiredCam.current.x, 0, liftoff);
@@ -1172,8 +1449,16 @@ function SceneRig({
       {/* Occasional falling stars streaking diagonally across the cosmic background */}
       <ShootingStars introRef={introRef} />
 
-      {/* High-speed warp stars streaming backward during rocket flight & final Contact stop */}
+      {/* High-speed warp stars streaming opposite rocket heading (rotates 360 during loop!) */}
       <WarpStars progressRef={progressRef} scrollSpeedRef={scrollSpeedRef} />
+
+      {/* 3D Interactive Project Stars — hover/tap any star to reveal what Vlad built */}
+      <ProjectStars
+        progressRef={progressRef}
+        rocketGroupRef={rocketGroup}
+        selectedProjectId={selectedProjectId}
+        onSelectProject={(id) => onSelectProject?.(id)}
+      />
 
       {/* 3D Stack Icons (Next.js, Notion, Canva, Figma, ChatGPT, Claude) — Bear flies right through them! */}
       <StackIcons progressRef={progressRef} rocketGroupRef={rocketGroup} />
@@ -1392,6 +1677,8 @@ export default function PortfolioScene({
   progressRef,
   onIntroProgress,
   onIntroComplete,
+  selectedProjectId = null,
+  onSelectProject,
 }: SceneProps) {
   const introRef = useRef<IntroState>({
     assetsReady: false,
@@ -1426,6 +1713,8 @@ export default function PortfolioScene({
           progressRef={progressRef}
           onIntroProgress={onIntroProgress}
           onIntroComplete={onIntroComplete}
+          selectedProjectId={selectedProjectId}
+          onSelectProject={onSelectProject}
           introRef={introRef}
           clickBurstRef={clickBurstRef}
         />

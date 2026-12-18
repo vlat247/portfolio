@@ -888,12 +888,22 @@ export function Bear({
     const p = progressRef.current;
 
     if (mode === "sit") {
-      // Preserved Home vibin' sit -> unhurried crouch & graceful jump onto the rocket (0.085 -> 0.27)
-      const crouch = smoothstep(0.085, 0.14, p) * (1 - smoothstep(0.14, 0.19, p));
-      const airborne = smoothstep(0.13, 0.2, p) * (1 - smoothstep(0.22, 0.275, p));
-      const riding = smoothstep(0.21, 0.275, p);
+      // Preserved Home vibin' sit -> unhurried crouch & graceful jump onto the rocket (0.045 -> 0.15)
+      const crouch = smoothstep(0.045, 0.075, p) * (1 - smoothstep(0.075, 0.104, p));
+      const airborne = smoothstep(0.07, 0.108, p) * (1 - smoothstep(0.118, 0.15, p));
+      const riding = smoothstep(0.112, 0.15, p);
       // Reduce seated bounce during jump, then return to a chill head-nod vibe when cruising / stopped
-      const vibe = 1 - smoothstep(0.09, 0.17, p) + smoothstep(0.26, 0.33, p) * 0.85;
+      const vibe = 1 - smoothstep(0.048, 0.092, p) + smoothstep(0.14, 0.18, p) * 0.85;
+
+      // Expressive 360 loop-de-loop rider animation (0.695 -> 0.932):
+      // aero tuck on climb -> carefree upside-down one-hand wave at apex -> smooth G-force pull-out!
+      const loopEnv = smoothstep(0.695, 0.73, p) * (1 - smoothstep(0.898, 0.932, p));
+      const loopT = smoothstep(0.722, 0.905, p);
+      const climbTuck = smoothstep(0.0, 0.24, loopT) * (1 - smoothstep(0.26, 0.44, loopT)) * loopEnv;
+      const apexWave = smoothstep(0.28, 0.44, loopT) * (1 - smoothstep(0.6, 0.78, loopT)) * loopEnv;
+      const pullOutG = smoothstep(0.7, 0.86, loopT) * (1 - smoothstep(0.88, 1.0, loopT)) * loopEnv;
+      const waveFlutter = Math.sin(t * 8.5) * 0.16 * apexWave;
+
       const bpm = 94;
       const hit = beatHit(t, bpm);
       const hitLag = beatHit(Math.max(0, t - 0.055), bpm);
@@ -902,25 +912,44 @@ export function Bear({
       walkingRef.current = riding > 0.5;
 
       if (group.current) {
-        const beatBounce = hit * 0.018 * vibe * (1 - airborne);
-        group.current.position.y = beatBounce - crouch * 0.09 + airborne * 0.06;
-        // Lean slightly forward onto the handlebars while riding the rocket
-        group.current.rotation.x = lerp(0, 0.14, riding);
+        const beatBounce = hit * 0.018 * vibe * (1 - airborne) * (1 - loopEnv * 0.75);
+        // Subtle weightless float upward at apex, slight seat compression during climb & pull-out G's
+        const loopSeatY = apexWave * 0.038 - (climbTuck + pullOutG) * 0.025;
+        group.current.position.y = beatBounce - crouch * 0.09 + airborne * 0.06 + loopSeatY;
+        // Lean slightly forward onto the handlebars while riding; tuck tighter climbing, sit proud at apex
+        group.current.rotation.x =
+          lerp(0, 0.14, riding) + climbTuck * 0.16 - apexWave * 0.12 - pullOutG * 0.08;
         group.current.position.z = 0;
       }
 
       if (torso.current) {
-        const grooveNod = hitLag * 0.055 * vibe;
-        const grooveSway = halfBeatWave * 0.042 * vibe;
-        torso.current.rotation.x = lerp(-0.06, 0.08, riding) + crouch * 0.22 + grooveNod * (1 - riding * 0.65);
-        torso.current.rotation.z = grooveSway * (1 - riding * 0.5);
+        const grooveNod = hitLag * 0.055 * vibe * (1 - loopEnv * 0.7);
+        const grooveSway = halfBeatWave * 0.042 * vibe * (1 - loopEnv * 0.7);
+        torso.current.rotation.x =
+          lerp(-0.06, 0.08, riding) +
+          crouch * 0.22 +
+          grooveNod * (1 - riding * 0.65) +
+          climbTuck * 0.14 -
+          apexWave * 0.16 -
+          pullOutG * 0.12;
+        torso.current.rotation.z = grooveSway * (1 - riding * 0.5) - apexWave * 0.14;
       }
 
       if (head.current) {
         head.current.rotation.x =
-          0.03 + hit * 0.155 * vibe + Math.sin(t * 1.4) * 0.02 - riding * 0.1;
-        head.current.rotation.y = barWave * 0.11 * vibe + Math.sin(t * 0.55) * 0.04;
-        head.current.rotation.z = -0.02 + halfBeatWave * 0.075 * vibe;
+          0.03 +
+          hit * 0.155 * vibe * (1 - loopEnv * 0.75) +
+          Math.sin(t * 1.4) * 0.02 -
+          riding * 0.1 -
+          climbTuck * 0.18 +
+          apexWave * 0.12;
+        // Glances playfully toward the camera while waving upside-down at the apex!
+        head.current.rotation.y =
+          barWave * 0.11 * vibe * (1 - loopEnv) +
+          Math.sin(t * 0.55) * 0.04 -
+          apexWave * 0.42;
+        head.current.rotation.z =
+          -0.02 + halfBeatWave * 0.075 * vibe * (1 - loopEnv) + apexWave * 0.16;
       }
 
       const oddBeatTap = Math.max(0, halfBeatWave) * hit * 0.09 * vibe;
@@ -933,12 +962,16 @@ export function Bear({
         rightLegYaw.current.rotation.y = lerp(0.56, 0.78, riding);
       }
       if (leftLeg.current) {
-        leftLeg.current.rotation.x = lerp(-1.42 + oddBeatTap, -0.62 + airborne * 0.35, riding + airborne * 0.5);
+        leftLeg.current.rotation.x =
+          lerp(-1.42 + oddBeatTap, -0.62 + airborne * 0.35, riding + airborne * 0.5) +
+          apexWave * 0.08;
       }
       if (rightLeg.current) {
-        rightLeg.current.rotation.x = lerp(-1.42 + evenBeatTap, -0.62 - airborne * 0.25, riding + airborne * 0.5);
+        rightLeg.current.rotation.x =
+          lerp(-1.42 + evenBeatTap, -0.62 - airborne * 0.25, riding + airborne * 0.5) -
+          apexWave * 0.08;
       }
-      // Arms reach cleanly forward and outward to grip the rocket's handlebar grips (x=0.647, y=0.661, z=±0.264)
+      // Left paw keeps gripping the handlebar; right paw raises high into a carefree wave at the apex!
       if (leftArm.current) {
         leftArm.current.rotation.set(
           lerp(hitLag * 0.065 * vibe, -0.34, riding) - airborne * 0.3,
@@ -947,10 +980,13 @@ export function Bear({
         );
       }
       if (rightArm.current) {
+        const gripX = lerp(hitLag * 0.065 * vibe, -0.34, riding) - airborne * 0.3;
+        const gripY = lerp(0, 0.24, riding);
+        const gripZ = lerp(0, 0.16, riding);
         rightArm.current.rotation.set(
-          lerp(hitLag * 0.065 * vibe, -0.34, riding) - airborne * 0.3,
-          lerp(0, 0.24, riding),
-          lerp(0, 0.16, riding),
+          lerp(gripX, -2.15, apexWave) + waveFlutter * 0.5,
+          lerp(gripY, -0.15, apexWave),
+          lerp(gripZ, 0.78, apexWave) + waveFlutter,
         );
       }
       return;

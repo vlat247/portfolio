@@ -67,7 +67,7 @@ export const profile = {
     },
   ] satisfies ExperienceItem[],
   contact: {
-    email: "hello@example.com",
+    email: "vladislav.solomonov247@gmail.com",
     resumeUrl: "#resume-placeholder",
     resumeLabel: "Download Resume",
     socials: [

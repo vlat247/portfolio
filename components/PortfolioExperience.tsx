@@ -14,10 +14,10 @@ const PortfolioScene = dynamic(() => import("@/components/scene/PortfolioScene")
   loading: () => <div className="loading-screen" aria-hidden />,
 });
 
-const STACK_PASS_POINTS = [0.51, 0.545, 0.58, 0.615, 0.65, 0.685];
+const STACK_PASS_POINTS = [0.562, 0.576, 0.59, 0.604, 0.618, 0.632];
 
 function stackIndexFromProgress(p: number): number {
-  if (p < 0.46 || p > 0.75) return -1;
+  if (p < 0.522 || p > 0.678) return -1;
   let closest = 0;
   let minDist = Infinity;
   for (let i = 0; i < STACK_PASS_POINTS.length; i++) {
@@ -31,10 +31,10 @@ function stackIndexFromProgress(p: number): number {
 }
 
 function stageFromProgress(p: number): JourneyStage {
-  if (p < 0.035) return "home";
-  if (p < 0.54) return "works";
-  if (p < 0.72) return "stack";
-  if (p < 0.87) return "experience";
+  if (p < 0.02) return "home";
+  if (p < 0.5) return "works";
+  if (p < 0.7) return "stack";
+  if (p < 0.945) return "experience";
   return "contact";
 }
 
@@ -42,12 +42,22 @@ export function PortfolioExperience() {
   const progressRef = useRef(0);
   const stageRef = useRef<JourneyStage>("home");
   const stackIdxRef = useRef(-1);
+  const worksStarsRef = useRef(false);
+  const experienceRef = useRef(false);
+  const contactReadyRef = useRef(false);
+  const worksTextRef = useRef<HTMLDivElement>(null);
+  const stackTextRef = useRef<HTMLDivElement>(null);
+  const expTextRef = useRef<HTMLDivElement>(null);
   const loadPctTextRef = useRef<HTMLSpanElement>(null);
   const loadBarFillRef = useRef<HTMLSpanElement>(null);
   const lastDisplayedPctRef = useRef(0);
 
   const [stage, setStage] = useState<JourneyStage>("home");
+  const [worksStarsActive, setWorksStarsActive] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [activeStackIdx, setActiveStackIdx] = useState(-1);
+  const [experienceActive, setExperienceActive] = useState(false);
+  const [contactReady, setContactReady] = useState(false);
   const [introComplete, setIntroComplete] = useState(false);
   const [scrollUnlocked, setScrollUnlocked] = useState(false);
 
@@ -116,10 +126,44 @@ export function PortfolioExperience() {
         stageRef.current = nextStage;
         setStage(nextStage);
       }
+      const nextWorksStars = p >= 0.16 && p <= 0.456;
+      if (nextWorksStars !== worksStarsRef.current) {
+        worksStarsRef.current = nextWorksStars;
+        setWorksStarsActive(nextWorksStars);
+        if (!nextWorksStars) {
+          setSelectedProjectId(null);
+        }
+      }
       const nextStackIdx = stackIndexFromProgress(p);
       if (nextStackIdx !== stackIdxRef.current) {
         stackIdxRef.current = nextStackIdx;
         setActiveStackIdx(nextStackIdx);
+      }
+      // Experience text appears & highlights smoothly right across the bear's 360 loop-de-loop!
+      const nextExperience = p >= 0.708 && p <= 0.932;
+      if (nextExperience !== experienceRef.current) {
+        experienceRef.current = nextExperience;
+        setExperienceActive(nextExperience);
+      }
+      // Reveal Contact right once the bear & rocket settle into their final hovering position
+      const nextContactReady = p >= 0.955;
+      if (nextContactReady !== contactReadyRef.current) {
+        contactReadyRef.current = nextContactReady;
+        setContactReady(nextContactReady);
+      }
+
+      // Drive smooth per-word scroll highlight on bottom subtitles with zero React re-renders
+      if (worksTextRef.current) {
+        const wf = Math.min(1, Math.max(0, (p - 0.165) / (0.265 - 0.165)));
+        worksTextRef.current.style.setProperty("--fill", wf.toFixed(4));
+      }
+      if (stackTextRef.current) {
+        const sf = Math.min(1, Math.max(0, (p - 0.528) / (0.648 - 0.528)));
+        stackTextRef.current.style.setProperty("--fill", sf.toFixed(4));
+      }
+      if (expTextRef.current) {
+        const ef = Math.min(1, Math.max(0, (p - 0.722) / (0.898 - 0.722)));
+        expTextRef.current.style.setProperty("--fill", ef.toFixed(4));
       }
     };
 
@@ -169,12 +213,14 @@ export function PortfolioExperience() {
 
   return (
     <div className="site-shell">
-      {/* Persistent 3D WebGL stage: Home Moon -> Bear jumps on Rocket -> Warp Flight -> Final Hover */}
+      {/* Persistent 3D WebGL stage: Home Moon -> Bear jumps on Rocket -> Project Stars -> Stack Icons -> Final Hover */}
       <div className="scene-fixed" aria-hidden>
         <PortfolioScene
           progressRef={progressRef}
           onIntroProgress={handleIntroProgress}
           onIntroComplete={handleIntroComplete}
+          selectedProjectId={worksStarsActive ? selectedProjectId : null}
+          onSelectProject={setSelectedProjectId}
         />
       </div>
 
@@ -192,19 +238,26 @@ export function PortfolioExperience() {
         </span>
       </div>
 
-      {/* Minimal borderless navigation with letter-roll hover */}
+      {/* Minimal borderless navigation — visible on Home and returns smoothly at the final Contact screen */}
       <JourneyNav
         stage={stage}
-        visible={introComplete}
+        visible={introComplete && (stage === "home" || contactReady)}
         onJumpToProgress={scrollToProgress}
       />
 
-      {/* Scroll-story pacing: Home Hero -> Empty Projects -> Stack Fly-Through -> Experience -> Contact */}
+      {/* Scroll-story pacing: Home Hero -> Project Stars -> Stack Icons -> Experience -> Contact */}
       <Overlay
         introComplete={introComplete}
         heroVisible={introComplete && stage === "home"}
+        worksStarsActive={introComplete && worksStarsActive}
+        selectedProjectId={selectedProjectId}
         activeStackIdx={introComplete ? activeStackIdx : -1}
-        onExploreWorks={() => scrollToProgress(0.44)}
+        experienceActive={introComplete && experienceActive}
+        contactReady={introComplete && contactReady}
+        worksTextRef={worksTextRef}
+        stackTextRef={stackTextRef}
+        expTextRef={expTextRef}
+        onExploreWorks={() => scrollToProgress(0.336)}
         onReplayJourney={() => scrollToProgress(0)}
       />
 

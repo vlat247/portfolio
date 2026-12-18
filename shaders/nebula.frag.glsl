@@ -6,7 +6,7 @@ uniform vec2 uPointer;
 uniform vec2 uPointerVel;
 uniform float uPixelSize;
 uniform float uScroll;
-uniform float uFlightDrift;
+uniform vec2 uFlightDrift;
 uniform vec4 uWaves[4];
 varying vec2 vUv;
 
@@ -65,8 +65,8 @@ void main() {
 
   float t = uTime * 0.22;
 
-  // Whole-screen continuously drifting cosmic nebula clouds (zero UV distortion under cursor)
-  vec2 flightPan = vec2(uFlightDrift * 0.25 + uScroll * 1.35, -uScroll * 0.26);
+  // Whole-screen continuously drifting cosmic nebula clouds (tracks 2D flight heading including 360 loop!)
+  vec2 flightPan = vec2(uFlightDrift.x * 0.25 + uScroll * 1.35, uFlightDrift.y * 0.25 - uScroll * 0.26);
   vec2 cloudCoord = aspectUv * 1.85 + flightPan;
 
   // Two counter-drifting domain-warped FBM layers flowing across the ENTIRE viewport

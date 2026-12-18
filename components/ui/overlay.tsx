@@ -1,17 +1,51 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpRight, Download, Mail } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Mail } from "lucide-react";
 import { profile } from "@/lib/profile";
+import { projects } from "@/lib/projects";
 
 type OverlayProps = {
   introComplete: boolean;
   heroVisible: boolean;
+  worksStarsActive: boolean;
+  selectedProjectId: string | null;
   activeStackIdx: number;
+  experienceActive: boolean;
+  contactReady: boolean;
+  worksTextRef: React.RefObject<HTMLDivElement | null>;
+  stackTextRef: React.RefObject<HTMLDivElement | null>;
+  expTextRef: React.RefObject<HTMLDivElement | null>;
   onExploreWorks: () => void;
   onReplayJourney: () => void;
 };
 
 const STACK_TOOLS = ["Next.js", "Notion", "Canva", "Figma", "ChatGPT", "Claude"] as const;
+
+/**
+ * Splits a plain subtitle line into words whose brightness illuminates progressively
+ * left-to-right from the parent container's `--fill` CSS custom property (0 -> 1).
+ */
+function ScrollHighlightText({ text }: { text: string }) {
+  const words = text.split(" ");
+  return (
+    <span
+      className="scroll-hl"
+      style={{ "--total": words.length } as React.CSSProperties}
+    >
+      {words.map((word, idx) => (
+        <span key={idx}>
+          <span
+            className="scroll-hl__word"
+            style={{ "--idx": idx } as React.CSSProperties}
+          >
+            {word}
+          </span>
+          {idx < words.length - 1 ? " " : ""}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /**
  * Splits text into word-safe inline letter spans with separate enter & exit
@@ -99,7 +133,14 @@ function RevealLetters({
 export function Overlay({
   introComplete,
   heroVisible,
+  worksStarsActive,
+  selectedProjectId,
   activeStackIdx,
+  experienceActive,
+  contactReady,
+  worksTextRef,
+  stackTextRef,
+  expTextRef,
   onExploreWorks,
   onReplayJourney,
 }: OverlayProps) {
@@ -109,6 +150,9 @@ export function Overlay({
       ? "is-revealed"
       : "is-exiting";
   const stackDialogueOpen = activeStackIdx >= 0;
+  const activeProject = selectedProjectId
+    ? projects.find((p) => p.id === selectedProjectId) ?? null
+    : null;
 
   return (
     <main className="scroll-story">
@@ -276,138 +320,245 @@ export function Overlay({
         aria-hidden
       />
 
-      {/* Empty Chapter 01: Projects */}
+      {/* Silent runway for 3D Project Stars fly-through (hover any star for plain-text description) */}
       <section
         id="works"
-        className="story-section story-section--chapter"
+        className="story-section story-section--works-stars"
         data-section="works"
-        aria-labelledby="chapter-projects"
+        aria-label="Projects"
+      />
+
+      {/* Plain-text bottom readout while flying through the 3D Project Stars */}
+      <div
+        ref={worksTextRef}
+        className={`game-dialogue game-dialogue--project ${worksStarsActive ? "is-visible" : ""}`}
+        aria-hidden={!worksStarsActive}
+        aria-live="polite"
       >
-        <div className="flight-chapter flight-chapter--left">
-          <span className="flight-chapter__index">01</span>
-          <h2 id="chapter-projects" className="flight-chapter__title">
-            Projects
-          </h2>
-        </div>
-      </section>
+        {activeProject ? (
+          <div className="game-dialogue__project">
+            <p className="game-dialogue__text">
+              <span className="game-dialogue__project-name">{activeProject.name}</span>
+              <span className="game-dialogue__sep"> — </span>
+              <span className="game-dialogue__lead">{activeProject.description}</span>
+            </p>
+            <div className="game-dialogue__links">
+              {activeProject.liveUrl ? (
+                <a
+                  href={activeProject.liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="game-dialogue__link"
+                  tabIndex={worksStarsActive ? 0 : -1}
+                >
+                  <span>live</span>
+                  <ArrowUpRight size={13} strokeWidth={1.8} aria-hidden />
+                </a>
+              ) : null}
+              <a
+                href={activeProject.githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="game-dialogue__link"
+                tabIndex={worksStarsActive ? 0 : -1}
+              >
+                <span>github</span>
+                <ArrowUpRight size={13} strokeWidth={1.8} aria-hidden />
+              </a>
+            </div>
+          </div>
+        ) : (
+          <p className="game-dialogue__text">
+            <ScrollHighlightText text="Here's a collection of my projects so far — hover any star." />
+          </p>
+        )}
+      </div>
+
+      {/* Open-space breathing gap between the constellation stars and the stack tools */}
+      <section
+        className="story-section story-section--gap"
+        aria-hidden
+      />
 
       {/* Silent runway for 3D Stack Icons fly-through (driven by bottom game dialogue) */}
       <section
         id="stack"
-        className="story-section story-section--chapter"
+        className="story-section story-section--stack"
         data-section="stack"
         aria-label="Tools and stack"
       />
 
       {/* Plain game-subtitle line revealed at the bottom during the 3D Stack icon fly-through */}
       <div
+        ref={stackTextRef}
         className={`game-dialogue ${stackDialogueOpen ? "is-visible" : ""}`}
         aria-hidden={!stackDialogueOpen}
         aria-live="polite"
       >
-        <p className="game-dialogue__text">
-          <span className="game-dialogue__lead">I use </span>
+        <p
+          className="game-dialogue__text scroll-hl"
+          style={{ "--total": STACK_TOOLS.length + 3 } as React.CSSProperties}
+        >
+          <span className="scroll-hl__word" style={{ "--idx": 0 } as React.CSSProperties}>
+            I
+          </span>{" "}
+          <span className="scroll-hl__word" style={{ "--idx": 1 } as React.CSSProperties}>
+            use
+          </span>{" "}
           {STACK_TOOLS.map((tool, idx) => {
             const isActive = idx === activeStackIdx;
             const isLast = idx === STACK_TOOLS.length - 1;
             const isSecondLast = idx === STACK_TOOLS.length - 2;
+            const wordIdx = isLast ? idx + 3 : idx + 2;
             return (
               <span key={tool}>
-                <span className={`game-dialogue__tool ${isActive ? "is-active" : ""}`}>
+                <span
+                  className={`scroll-hl__word game-dialogue__tool ${isActive ? "is-active" : ""}`}
+                  style={{ "--idx": wordIdx } as React.CSSProperties}
+                >
                   {tool}
+                  {isLast ? "." : ","}
                 </span>
-                {isLast ? "." : isSecondLast ? ", and " : ", "}
+                {isLast ? "" : isSecondLast ? (
+                  <>
+                    {" "}
+                    <span
+                      className="scroll-hl__word"
+                      style={{ "--idx": wordIdx + 1 } as React.CSSProperties}
+                    >
+                      and
+                    </span>{" "}
+                  </>
+                ) : (
+                  " "
+                )}
               </span>
             );
           })}
         </p>
       </div>
 
-      {/* Empty Chapter 02: Work Experience */}
+      {/* Silent runway for the bear's pull-back 360 loop-de-loop stunt right after tools */}
+      <section
+        id="loop"
+        className="story-section story-section--loop"
+        data-section="loop"
+        aria-hidden
+      />
+
+      {/* Silent runway for Work Experience cosmic subtitle */}
       <section
         id="experience"
         className="story-section story-section--chapter"
         data-section="experience"
-        aria-labelledby="chapter-experience"
-      >
-        <div className="flight-chapter flight-chapter--left">
-          <span className="flight-chapter__index">02</span>
-          <h2 id="chapter-experience" className="flight-chapter__title">
-            Work Experience
-          </h2>
-        </div>
-      </section>
+        aria-label="Work experience"
+      />
 
-      {/* Final Screen: Rocket hovers calmly on the right while stars stream back — Contact Info on left */}
+      {/* Plain game-subtitle line revealed at the bottom during the experience stretch */}
+      <div
+        ref={expTextRef}
+        className={`game-dialogue ${experienceActive ? "is-visible" : ""}`}
+        aria-hidden={!experienceActive}
+        aria-live="polite"
+      >
+        <p className="game-dialogue__text">
+          <ScrollHighlightText text="I've been working since summer '25 — building independent projects, interfaces, and web experiments." />
+        </p>
+      </div>
+
+      {/* Final Screen scroll anchor */}
       <section
         id="contact"
         className="story-section story-section--contact"
         data-section="contact"
         aria-labelledby="contact-title"
+      />
+
+      {/* Pinned Contact Stage — animates in smoothly once the bear settles into its final hover */}
+      <div
+        className={`final-contact-stage ${contactReady ? "is-revealed" : ""}`}
+        aria-hidden={!contactReady}
       >
         <div className="final-contact">
           <div className="final-contact__panel">
-            <span className="flight-chapter__index">03 · Contact</span>
-            <h2 id="contact-title" className="final-contact__title">
+            <span
+              className="flight-chapter__index contact-reveal"
+              style={{ "--reveal-delay": "0ms" } as React.CSSProperties}
+            >
+              Contact
+            </span>
+            <h2
+              id="contact-title"
+              className="final-contact__title contact-reveal"
+              style={{ "--reveal-delay": "70ms" } as React.CSSProperties}
+            >
               Let&apos;s build something memorable.
             </h2>
-            <p className="final-contact__sub">
-              Frontend Engineer &amp; Designer based in Astana, Kazakhstan. Open to new roles,
-              freelance collaborations, and creative experiments.
+            <p
+              className="final-contact__sub contact-reveal"
+              style={{ "--reveal-delay": "150ms" } as React.CSSProperties}
+            >
+              I value the creative freedom this field offers, and I believe you should love what
+              you do and pursue it with passion. We are the blacksmiths of our own fate.
             </p>
 
-            <div className="final-contact__primary">
+            <div
+              className="final-contact__primary contact-reveal"
+              style={{ "--reveal-delay": "230ms" } as React.CSSProperties}
+            >
               <a
                 href={`mailto:${profile.contact.email}`}
                 className="final-contact__email"
+                tabIndex={contactReady ? 0 : -1}
               >
                 <Mail size={18} strokeWidth={1.8} />
                 <span>{profile.contact.email}</span>
                 <ArrowUpRight size={17} strokeWidth={1.8} />
               </a>
-
-              <a
-                href={profile.contact.resumeUrl}
-                download
-                className="final-contact__cv"
-              >
-                <Download size={15} strokeWidth={1.8} />
-                <span>{profile.contact.resumeLabel}</span>
-              </a>
             </div>
-
-            <div className="final-contact__socials">
-              {profile.contact.socials.map((link) => (
-                <a
-                  key={link.label}
-                  href={link.href}
-                  target={link.external ? "_blank" : undefined}
-                  rel={link.external ? "noopener noreferrer" : undefined}
-                  className="final-contact__social"
-                >
-                  <span>{link.label}</span>
-                  <ArrowUpRight size={13} aria-hidden />
-                </a>
-              ))}
-            </div>
-
-            <footer className="final-contact__footer">
-              <span>© {new Date().getFullYear()} {profile.name}</span>
-              <button
-                type="button"
-                className="replay-btn"
-                onClick={onReplayJourney}
-              >
-                <ArrowUp size={13} />
-                <span>Back to orbit</span>
-              </button>
-            </footer>
           </div>
 
           {/* Open right side keeps the hovering rocket & streaming stars unobstructed */}
           <div className="final-contact__spacer" aria-hidden />
         </div>
-      </section>
+
+        {/* Copyright & Back to orbit pinned cleanly in the bottom-left corner */}
+        <footer
+          className="final-contact__footer contact-reveal"
+          style={{ "--reveal-delay": "300ms" } as React.CSSProperties}
+        >
+          <span>© {new Date().getFullYear()} {profile.name}</span>
+          <button
+            type="button"
+            className="replay-btn"
+            onClick={onReplayJourney}
+            tabIndex={contactReady ? 0 : -1}
+          >
+            <ArrowUp size={13} />
+            <span>Back to orbit</span>
+          </button>
+        </footer>
+
+        {/* Social links tucked cleanly into the bottom-right corner beneath the hovering rocket */}
+        <div
+          className="final-contact__socials contact-reveal"
+          style={{ "--reveal-delay": "340ms" } as React.CSSProperties}
+        >
+          {profile.contact.socials.map((link) => (
+            <a
+              key={link.label}
+              href={link.href}
+              target={link.external ? "_blank" : undefined}
+              rel={link.external ? "noopener noreferrer" : undefined}
+              className="final-contact__social"
+              tabIndex={contactReady ? 0 : -1}
+            >
+              <span>{link.label}</span>
+              <ArrowUpRight size={13} aria-hidden />
+            </a>
+          ))}
+        </div>
+      </div>
     </main>
   );
 }

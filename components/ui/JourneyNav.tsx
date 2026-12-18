@@ -92,7 +92,7 @@ export function JourneyNav({ stage, visible, onJumpToProgress }: JourneyNavProps
               <button
                 type="button"
                 className={`nav-item roll-trigger ${isWorksActive ? "is-active" : ""}`}
-                onClick={() => onJumpToProgress(0.44)}
+                onClick={() => onJumpToProgress(0.336)}
               >
                 <span className="nav-item__num">2</span>
                 <RollText text="Works" />
@@ -114,9 +114,8 @@ export function JourneyNav({ stage, visible, onJumpToProgress }: JourneyNavProps
 
       <div className="nav-cluster">
         {clockText && (
-          <div className="nav-pill nav-pill--clock" aria-label="Current time in Astana, Kazakhstan">
-            <span className="clock-city">Astana, Kazakhstan</span>
-            <span className="clock-time">— {clockText} GMT+5</span>
+          <div className="nav-pill nav-pill--clock" aria-label="Current local time">
+            <span className="clock-time">{clockText} GMT+5</span>
           </div>
         )}
 

@@ -25,7 +25,7 @@ type StackIconSpec = {
   scale: number;
 };
 
-// Staggered 3D corridor across the Stack fly-through (p ~ 0.48 -> 0.74)
+// Staggered 3D corridor across the Stack fly-through (p ~ 0.52 -> 0.69)
 // Exact order: Next.js, Notion, Canva, Figma, ChatGPT, Claude
 // Alternating foreground (+Z) and background (-Z) so the bear & rocket fly RIGHT THROUGH them.
 const STACK_ICONS: StackIconSpec[] = [
@@ -34,7 +34,7 @@ const STACK_ICONS: StackIconSpec[] = [
     label: "Next.js",
     bodyColor: "#14141d",
     rimColor: "#d8dee9",
-    passP: 0.51,
+    passP: 0.562,
     offsetY: 0.58,
     offsetZ: 1.18,
     baseTiltX: 0.14,
@@ -48,7 +48,7 @@ const STACK_ICONS: StackIconSpec[] = [
     label: "Notion",
     bodyColor: "#dcd8cf",
     rimColor: "#f7f5f0",
-    passP: 0.545,
+    passP: 0.576,
     offsetY: -0.44,
     offsetZ: -1.12,
     baseTiltX: -0.1,
@@ -62,7 +62,7 @@ const STACK_ICONS: StackIconSpec[] = [
     label: "Canva",
     bodyColor: "#2974d8",
     rimColor: "#46d8e8",
-    passP: 0.58,
+    passP: 0.59,
     offsetY: -0.5,
     offsetZ: 1.1,
     baseTiltX: -0.12,
@@ -76,7 +76,7 @@ const STACK_ICONS: StackIconSpec[] = [
     label: "Figma",
     bodyColor: "#23232f",
     rimColor: "#a259ff",
-    passP: 0.615,
+    passP: 0.604,
     offsetY: 0.62,
     offsetZ: -1.18,
     baseTiltX: 0.12,
@@ -90,7 +90,7 @@ const STACK_ICONS: StackIconSpec[] = [
     label: "ChatGPT",
     bodyColor: "#0c8a6b",
     rimColor: "#24d3a5",
-    passP: 0.65,
+    passP: 0.618,
     offsetY: 0.42,
     offsetZ: 1.24,
     baseTiltX: 0.1,
@@ -104,7 +104,7 @@ const STACK_ICONS: StackIconSpec[] = [
     label: "Claude",
     bodyColor: "#c56445",
     rimColor: "#f29b7c",
-    passP: 0.685,
+    passP: 0.632,
     offsetY: -0.46,
     offsetZ: -1.06,
     baseTiltX: -0.11,
@@ -511,8 +511,11 @@ export function StackIcons({
   progressRef: React.MutableRefObject<number>;
   rocketGroupRef: React.MutableRefObject<THREE.Group | null>;
 }) {
-  const { size } = useThree();
+  const { size, camera } = useThree();
   const groupRefs = useRef<(THREE.Group | null)[]>([]);
+  const bodyMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const frontMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const backMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   const tileAssets = useMemo(() => {
     const tileSize = 0.78;
@@ -575,13 +578,16 @@ export function StackIcons({
     const t = state.clock.elapsedTime;
     const aspect = size.width / Math.max(1, size.height);
     const isNarrow = aspect < 0.9;
+    const tanHalfFov = Math.tan((42 * Math.PI) / 360);
 
-    // Quick visibility cull outside the Stack fly-through window
-    const sectionActive = p > 0.39 && p < 0.83;
+    // Wide cull window — individual icons enter/exit smoothly from well outside the screen edges
+    const sectionActive = p > 0.43 && p < 0.76;
     const rocketPos = rocketGroupRef.current?.position;
     const rx = rocketPos ? rocketPos.x : 0;
     const ry = rocketPos ? rocketPos.y : 0.96;
     const rz = rocketPos ? rocketPos.z : 0;
+    const camX = camera.position.x;
+    const camZ = camera.position.z;
 
     for (let i = 0; i < STACK_ICONS.length; i++) {
       const grp = groupRefs.current[i];
@@ -598,18 +604,25 @@ export function StackIcons({
 
       // Foreground icons (+Z) stream faster than background icons (-Z) for authentic 3D parallax
       const zOffset = spec.offsetZ * (isNarrow ? 0.88 : 1.0);
-      const parallaxSpeed = 30.0 * (1.0 + zOffset * 0.18);
+      const parallaxSpeed = 80.0 * (1.0 + zOffset * 0.14);
       const x = rx + rel * parallaxSpeed;
+      const baseZ = rz + zOffset;
 
-      // Cull icons far outside the horizontal frustum
-      if (Math.abs(x) > 6.6) {
+      // Depth-accurate visible viewport half-width at this icon's exact Z distance
+      const distToCam = Math.max(1.5, camZ - baseZ);
+      const visibleHalfW = distToCam * tanHalfFov * aspect;
+      const edgePad = 1.15;
+      const relCamX = x - camX;
+
+      // Cull strictly outside the camera frustum so icons NEVER pop in mid-screen
+      if (Math.abs(relCamX) > visibleHalfW + edgePad) {
         grp.visible = false;
         continue;
       }
 
-      // Smooth fade-in from far right and fade-out off far left
-      const enterFade = smoothstep(6.2, 3.9, x);
-      const exitFade = smoothstep(-6.2, -3.9, x);
+      // Smooth fade & gentle glide-in from outside the right edge, smooth fade-out past the left edge
+      const enterFade = smoothstep(visibleHalfW + edgePad, visibleHalfW - 0.85, relCamX);
+      const exitFade = smoothstep(-(visibleHalfW + edgePad), -(visibleHalfW - 0.85), relCamX);
       const presence = enterFade * exitFade;
 
       if (presence < 0.005) {
@@ -632,7 +645,7 @@ export function StackIcons({
         spec.offsetY * (isNarrow ? 0.78 : 1.0) +
         bobY +
         pushDirY * wakeHit * 0.14;
-      const z = rz + zOffset + (zOffset >= 0 ? 1 : -1) * wakeHit * 0.1;
+      const z = baseZ + (zOffset >= 0 ? 1 : -1) * wakeHit * 0.1;
 
       grp.position.set(x, y, z);
 
@@ -645,9 +658,40 @@ export function StackIcons({
         spec.baseTiltZ + idleRollZ + pushDirY * (wakeHit * 0.18 + passedWake * 0.16),
       );
 
+      // Gentle scale ease-in paired with smooth opacity fade so entry feels silky, never sudden
       const baseScale = spec.scale * (isNarrow ? 0.78 : 1.0);
       const flyByPop = 1.0 + wakeHit * 0.12;
-      grp.scale.setScalar(baseScale * presence * flyByPop);
+      const scaleEase = 0.72 + 0.28 * presence;
+      grp.scale.setScalar(baseScale * scaleEase * flyByPop);
+
+      const useFade = presence < 0.99;
+      const bodyMesh = bodyMeshRefs.current[i];
+      const frontMesh = frontMeshRefs.current[i];
+      const backMesh = backMeshRefs.current[i];
+      if (bodyMesh) {
+        const m = bodyMesh.material as THREE.MeshStandardMaterial;
+        if (m.transparent !== useFade) {
+          m.transparent = useFade;
+          m.needsUpdate = true;
+        }
+        m.opacity = presence;
+      }
+      if (frontMesh) {
+        const m = frontMesh.material as THREE.MeshStandardMaterial;
+        if (m.transparent !== useFade) {
+          m.transparent = useFade;
+          m.needsUpdate = true;
+        }
+        m.opacity = presence;
+      }
+      if (backMesh) {
+        const m = backMesh.material as THREE.MeshStandardMaterial;
+        if (m.transparent !== useFade) {
+          m.transparent = useFade;
+          m.needsUpdate = true;
+        }
+        m.opacity = presence;
+      }
     }
   });
 
@@ -662,15 +706,29 @@ export function StackIcons({
           visible={false}
         >
           {/* Chunky beveled 3D app-icon body */}
-          <mesh geometry={tileAssets.bodyGeo} material={bodyMat} castShadow receiveShadow />
+          <mesh
+            ref={(el) => {
+              bodyMeshRefs.current[idx] = el;
+            }}
+            geometry={tileAssets.bodyGeo}
+            material={bodyMat}
+            castShadow
+            receiveShadow
+          />
           {/* Crisp brand emblem on front face */}
           <mesh
+            ref={(el) => {
+              frontMeshRefs.current[idx] = el;
+            }}
             geometry={tileAssets.faceGeo}
             material={faceMat}
             position={[0, 0, tileAssets.faceZ]}
           />
           {/* Matching brand emblem on back face so it looks clean from any spin angle */}
           <mesh
+            ref={(el) => {
+              backMeshRefs.current[idx] = el;
+            }}
             geometry={tileAssets.faceGeo}
             material={faceMat}
             position={[0, 0, -tileAssets.faceZ]}
