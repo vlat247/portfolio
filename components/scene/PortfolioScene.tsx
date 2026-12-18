@@ -19,7 +19,7 @@ type SceneProps = {
   onIntroProgress?: (percent: number) => void;
   onIntroComplete?: () => void;
   selectedProjectId?: string | null;
-  onSelectProject?: (id: string) => void;
+  onSelectProject?: (id: string | null) => void;
 };
 
 type IntroState = {
@@ -1065,6 +1065,7 @@ function SceneRig({
   const rocketGroup = useRef<THREE.Group>(null);
   const bearRoot = useRef<THREE.Group>(null);
   const walkingRef = useRef(false);
+  const bearLoadedRef = useRef(false);
   const thrustRef = useRef(0.2);
   const scrollSpeedRef = useRef(0);
   const prevProgressRef = useRef(0);
@@ -1364,6 +1365,7 @@ function SceneRig({
     // Sits on Moon (Home) -> leaps cleanly from fixed takeoff spot onto Rocket saddle -> rides across sky!
     if (bearRoot.current && rocketGroup.current) {
       bearRoot.current.visible = intro.bearReveal > 0.004;
+      bearLoadedRef.current = intro.complete;
 
       // Fixed Home takeoff coordinate so the departing moon never drags the jumping bear down
       homeBearWorld.current
@@ -1489,7 +1491,12 @@ function SceneRig({
           triggerBearPixelBurst(e.clientX, e.clientY);
         }}
       >
-        <Bear progressRef={progressRef} walkingRef={walkingRef} mode="sit" />
+        <Bear
+          progressRef={progressRef}
+          walkingRef={walkingRef}
+          mode="sit"
+          particlesReadyRef={bearLoadedRef}
+        />
       </group>
     </>
   );

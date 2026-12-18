@@ -20,6 +20,7 @@ type BearRefs = {
   leftLeg?: Ref<THREE.Group>;
   rightLeg?: Ref<THREE.Group>;
   mode?: BearMode;
+  particlesReadyRef?: React.MutableRefObject<boolean>;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -225,37 +226,60 @@ function NewYearScarf({
 function HeadphoneParticles({
   enabled = true,
   bpm = 94,
+  readyRef,
 }: {
   enabled?: boolean;
   bpm?: number;
+  readyRef?: React.MutableRefObject<boolean>;
 }) {
   const itemRefs = useRef<(THREE.Group | null)[]>([]);
   const pulseRingRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const activeTimeRef = useRef(0);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
+    const isActive = enabled && (!readyRef || readyRef.current);
     const t = state.clock.elapsedTime;
     const hit = beatHit(t, bpm);
+
+    if (isActive) {
+      activeTimeRef.current += Math.min(0.05, delta);
+    } else {
+      activeTimeRef.current = 0;
+    }
+
+    const activeTime = activeTimeRef.current;
+    const ringIntro = smoothstep(0, 0.35, activeTime);
 
     // Subtle pulsing bass rings right outside each headphone ear cup
     pulseRingRefs.current.forEach((ring, idx) => {
       if (!ring) return;
-      ring.visible = enabled;
-      if (!enabled) return;
+      ring.visible = isActive && ringIntro > 0.01;
+      if (!ring.visible) return;
       const side = idx === 0 ? -1 : 1;
-      const expand = 0.85 + hit * 0.55;
+      const expand = (0.85 + hit * 0.55) * ringIntro;
       ring.scale.set(expand, expand, 1);
       ring.position.x = side * (0.28 + hit * 0.03);
     });
 
-    // Floating music notes & glowing sparks streaming outward & upward from the ear cups
+    // Floating music notes & glowing sparks emerging fresh from the ear cups once fully loaded
     for (let i = 0; i < HEADPHONE_PARTICLES.length; i++) {
       const grp = itemRefs.current[i];
       if (!grp) continue;
-      grp.visible = enabled;
-      if (!enabled) continue;
+      if (!isActive) {
+        grp.visible = false;
+        continue;
+      }
 
       const spec = HEADPHONE_PARTICLES[i];
-      const life = (t * spec.speed + spec.offset) % 1;
+      // Stagger each particle's first launch cleanly from the ear cup (life starts at 0, never mid-air)
+      const raw = activeTime * spec.speed - spec.offset;
+      if (raw <= 0) {
+        grp.visible = false;
+        continue;
+      }
+
+      grp.visible = true;
+      const life = raw % 1;
 
       // Smooth arc outward from ear cup -> gently rising into space with wavy beat sway
       const easeOut = 1 - Math.pow(1 - life, 1.8);
@@ -284,6 +308,7 @@ function HeadphoneParticles({
           ref={(el) => {
             pulseRingRefs.current[idx] = el;
           }}
+          visible={false}
           position={[side * 0.28, -0.038, 0]}
           rotation={[0, Math.PI / 2, 0]}
         >
@@ -304,6 +329,7 @@ function HeadphoneParticles({
           ref={(el) => {
             itemRefs.current[idx] = el;
           }}
+          visible={false}
         >
           {spec.isNote ? (
             <group scale={0.9}>
@@ -522,6 +548,7 @@ function BearModel({
   leftLeg,
   rightLeg,
   mode = "sit",
+  particlesReadyRef,
 }: BearRefs) {
   const torsoGeo = useMemo(() => createTorsoGeometry(), []);
   const leftSeatedArmGeo = useMemo(() => createSeatedArmGeometry(-1), []);
@@ -748,6 +775,7 @@ function BearModel({
             <HeadphoneParticles
               enabled={mode === "sit" || mode === "relax" || mode === "ride"}
               bpm={mode === "relax" ? 78 : 94}
+              readyRef={particlesReadyRef}
             />
           </group>
         </group>
@@ -868,10 +896,12 @@ export function Bear({
   progressRef,
   walkingRef,
   mode = "sit",
+  particlesReadyRef,
 }: {
   progressRef: ProgressRef;
   walkingRef: WalkingRef;
   mode?: BearMode;
+  particlesReadyRef?: React.MutableRefObject<boolean>;
 }) {
   const group = useRef<THREE.Group>(null);
   const torso = useRef<THREE.Group>(null);
@@ -1070,6 +1100,7 @@ export function Bear({
       leftLeg={leftLeg}
       rightLeg={rightLeg}
       mode={mode}
+      particlesReadyRef={particlesReadyRef}
     />
   );
 }

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vladislav Solomonov — CV</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: #1b1526;
+        color: #1f2328;
+        font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 48px 20px 64px;
+        line-height: 1.5;
+        font-size: 14.5px;
+        background:
+          radial-gradient(circle at 50% 0%, rgba(74, 52, 112, 0.32), transparent 58%),
+          linear-gradient(180deg, #1b1526 0%, #120e1a 100%);
+      }
+
+      /* Crisp elevated sheet of paper resting on a darker desk backdrop */
+      main.paper {
+        max-width: 816px;
+        margin: 0 auto;
+        padding: 58px 64px 66px;
+        background: #fcfbf9;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 3px;
+        box-shadow:
+          0 28px 70px rgba(4, 2, 10, 0.62),
+          0 6px 18px rgba(4, 2, 10, 0.35);
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #111418;
+        line-height: 1.15;
+      }
+
+      .subtitle {
+        margin: 0 0 6px;
+        font-size: 14.5px;
+        color: #4b5563;
+      }
+
+      .links {
+        margin: 0;
+        font-size: 13.8px;
+        color: #6b7280;
+      }
+
+      a {
+        color: #2563eb;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      a:hover {
+        color: #1d4ed8;
+      }
+
+      section {
+        margin-top: 26px;
+        padding-top: 16px;
+        border-top: 1px solid #e5e4e0;
+      }
+
+      h2 {
+        margin: 0 0 12px;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #111418;
+      }
+
+      p {
+        margin: 0;
+        color: #374151;
+      }
+
+      .entry {
+        margin-bottom: 18px;
+      }
+
+      .entry:last-child {
+        margin-bottom: 0;
+      }
+
+      .entry-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .entry-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: #111418;
+      }
+
+      .entry-title a {
+        font-weight: 700;
+      }
+
+      .entry-date {
+        font-size: 13px;
+        font-style: italic;
+        color: #6b7280;
+        white-space: nowrap;
+      }
+
+      .entry-meta {
+        margin: 2px 0 6px;
+        font-size: 12.5px;
+        font-style: italic;
+        color: #6b7280;
+      }
+
+      .entry-meta a {
+        color: #4b5563;
+      }
+
+      .entry-meta a:hover {
+        color: #2563eb;
+      }
+
+      ul {
+        margin: 6px 0 0;
+        padding-left: 20px;
+        color: #374151;
+      }
+
+      li {
+        margin-bottom: 4px;
+      }
+
+      li:last-child {
+        margin-bottom: 0;
+      }
+
+      .skills-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+
+      .skills-list li {
+        margin-bottom: 6px;
+      }
+
+      .skills-list strong {
+        color: #111418;
+      }
+
+      @media (max-width: 680px) {
+        body {
+          padding: 20px 12px 36px;
+        }
+        main.paper {
+          padding: 32px 22px 40px;
+        }
+      }
+
+      @media print {
+        html,
+        body {
+          background: #ffffff;
+          padding: 0;
+          font-size: 12.5px;
+        }
+        main.paper {
+          max-width: none;
+          padding: 0;
+          background: #ffffff;
+          border: none;
+          box-shadow: none;
+        }
+        section {
+          margin-top: 18px;
+          padding-top: 12px;
+        }
+        a {
+          color: #1d4ed8;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="paper">
+      <header>
+        <h1>Vladislav Solomonov</h1>
+        <p class="subtitle">Frontend Engineer &amp; Designer &middot; TypeScript, React &amp; Next.js &middot; Astana, Kazakhstan</p>
+        <p class="links">
+          <a href="mailto:vladislav.solomonov247@gmail.com">vladislav.solomonov247@gmail.com</a>
+          &middot;
+          <a href="https://github.com/vlat247" target="_blank" rel="noopener noreferrer">github.com/vlat247</a>
+          &middot;
+          <a href="https://www.linkedin.com/in/vladislav-solomonov" target="_blank" rel="noopener noreferrer">linkedin.com/in/vladislav-solomonov</a>
+        </p>
+      </header>
+
+      <section aria-labelledby="about">
+        <h2 id="about">About</h2>
+        <p>
+          Nazarbayev University Computer Science student and Frontend Engineer / Designer building independent projects
+          since summer &apos;25 &mdash; spanning high-performance data dashboards, open-source TypeScript SDKs,
+          framework-free web apps, and interactive 3D web experiences. I value the creative freedom this field offers,
+          and I believe you should love what you do and pursue it with passion.
+        </p>
+      </section>
+
+      <section aria-labelledby="projects">
+        <h2 id="projects">Projects</h2>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">
+              <a href="https://vlat247.github.io/soup-tz/" target="_blank" rel="noopener noreferrer">Soup Monitor &mdash; ML Training Dashboard</a>
+            </h3>
+            <span class="entry-date">2026</span>
+          </div>
+          <p class="entry-meta">
+            Next.js &middot; TypeScript &middot; Apache ECharts &middot;
+            <a href="https://github.com/vlat247/soup-tz" target="_blank" rel="noopener noreferrer">github.com/vlat247/soup-tz</a>
+          </p>
+          <ul>
+            <li>
+              High-performance ML training-run monitor rendering million-point datasets with source-based chart
+              reduction and explicit data-quality handling.
+            </li>
+            <li>
+              Built searchable, sortable run browsing alongside synchronized loss, learning-rate, and gradient-norm
+              visualizations backed by Vitest unit tests and documented performance benchmarks.
+            </li>
+          </ul>
+        </article>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">
+              <a href="https://vlat247.github.io/soup-front/" target="_blank" rel="noopener noreferrer">trysoup.dev &mdash; Static Landing Page</a>
+            </h3>
+            <span class="entry-date">2026</span>
+          </div>
+          <p class="entry-meta">
+            Next.js &middot; React &middot; Tailwind CSS &middot;
+            <a href="https://github.com/vlat247/soup-front" target="_blank" rel="noopener noreferrer">github.com/vlat247/soup-front</a>
+          </p>
+          <ul>
+            <li>
+              Static-export landing page engineered for Soup that loads every word of copy dynamically from a single
+              runtime <code>site.json</code> file.
+            </li>
+            <li>
+              Designed with stress-tested data layouts and clean automated static packaging for GitHub Pages deployment.
+            </li>
+          </ul>
+        </article>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">
+              <a href="https://github.com/vlat247/aegis" target="_blank" rel="noopener noreferrer">Aegis &mdash; AI Firewall SDK</a>
+            </h3>
+            <span class="entry-date">2025 &ndash; present</span>
+          </div>
+          <p class="entry-meta">
+            TypeScript &middot; pnpm Monorepo &middot;
+            <a href="https://github.com/vlat247/aegis" target="_blank" rel="noopener noreferrer">github.com/vlat247/aegis</a>
+          </p>
+          <ul>
+            <li>
+              Open-source TypeScript SDK monorepo for scanning, scoring, and sanitizing LLM prompts before they reach a
+              model provider.
+            </li>
+            <li>
+              Includes clean modular SDK packages, OpenAI wrapper integration examples, strict TypeScript typechecking,
+              and automated test suites.
+            </li>
+          </ul>
+        </article>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">
+              <a href="https://vlat247.github.io/minigame1-rs/" target="_blank" rel="noopener noreferrer">Alchemist&apos;s Cauldron &mdash; Browser Puzzle Game</a>
+            </h3>
+            <span class="entry-date">2026</span>
+          </div>
+          <p class="entry-meta">
+            Vanilla TypeScript &middot; Vite &middot;
+            <a href="https://github.com/vlat247/minigame1-rs" target="_blank" rel="noopener noreferrer">github.com/vlat247/minigame1-rs</a>
+          </p>
+          <ul>
+            <li>
+              Browser potion-brewing puzzle game built with zero frameworks or game engines &mdash; balance Temperature,
+              Density, and Magic Power across limited-stock ingredients before time or lives run out.
+            </li>
+            <li>
+              Engineered custom game loop, state management, strict ESLint/TypeScript tooling, and automated Node test
+              coverage.
+            </li>
+          </ul>
+        </article>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">
+              <a href="https://vlat247.github.io/minigames/" target="_blank" rel="noopener noreferrer">MiniGames &mdash; Arcade SPA</a>
+            </h3>
+            <span class="entry-date">2026</span>
+          </div>
+          <p class="entry-meta">
+            Vanilla TypeScript &middot; Sass &middot; Firebase &middot;
+            <a href="https://github.com/vlat247/minigames" target="_blank" rel="noopener noreferrer">github.com/vlat247/minigames</a>
+          </p>
+          <ul>
+            <li>
+              Responsive single-page game library built from design specs without JS or CSS frameworks, featuring
+              API-driven client routing and shared Sass design tokens.
+            </li>
+            <li>
+              Implemented Firebase authentication, timed sessions, authenticated game interactions, and Vitest unit
+              tests.
+            </li>
+          </ul>
+        </article>
+      </section>
+
+      <section aria-labelledby="skills">
+        <h2 id="skills">Technical Skills</h2>
+        <ul class="skills-list">
+          <li><strong>Languages:</strong> TypeScript &middot; JavaScript (ES6+) &middot; HTML5 &middot; CSS3 / Sass</li>
+          <li><strong>Frameworks &amp; Libraries:</strong> Next.js &middot; React &middot; Three.js / R3F &middot; Tailwind CSS &middot; Apache ECharts &middot; Vite</li>
+          <li><strong>Design &amp; Tools:</strong> Figma &middot; Canva &middot; Notion &middot; Git &amp; GitHub &middot; Firebase &middot; Vitest &middot; ChatGPT &amp; Claude</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="education">
+        <h2 id="education">Education</h2>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">Nazarbayev University</h3>
+            <span class="entry-date">Current</span>
+          </div>
+          <p class="entry-meta">Undergraduate &mdash; Computer Science &middot; GPA: 3.43 / 4.00 &middot; Astana, Kazakhstan</p>
+          <ul>
+            <li>Computer science studies alongside active independent frontend and product development.</li>
+          </ul>
+        </article>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">IQanat High School of Burabay</h3>
+            <span class="entry-date">2023 &ndash; 2025</span>
+          </div>
+          <p class="entry-meta">Competitive residential school &mdash; Burabay, Kazakhstan</p>
+          <ul>
+            <li>
+              Selected from 40,000+ nationwide applicants for a full tuition scholarship &mdash; top 100 students in
+              Kazakhstan.
+            </li>
+          </ul>
+        </article>
+      </section>
+
+      <section aria-labelledby="programs">
+        <h2 id="programs">Programs &amp; Community</h2>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">Hack Club &mdash; Neighborhood Program</h3>
+            <span class="entry-date">Summer 2025</span>
+          </div>
+          <p class="entry-meta">
+            <a href="https://hackclub.com" target="_blank" rel="noopener noreferrer">hackclub.com</a>
+          </p>
+          <ul>
+            <li>
+              Logged 75+ documented coding hours to qualify for a scholarship flight to an in-person US building event.
+            </li>
+            <li>Shipped a vanilla JavaScript deliverable app within the program sprint.</li>
+          </ul>
+        </article>
+
+        <article class="entry">
+          <div class="entry-header">
+            <h3 class="entry-title">Hack Club &mdash; General Member</h3>
+            <span class="entry-date">2025 &ndash; present</span>
+          </div>
+          <p class="entry-meta">
+            <a href="https://hackclub.com" target="_blank" rel="noopener noreferrer">hackclub.com</a>
+          </p>
+          <ul>
+            <li>Part of Hack Club&apos;s global network of student builders; shared projects and peer code reviews.</li>
+          </ul>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

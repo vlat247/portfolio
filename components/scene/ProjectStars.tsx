@@ -137,13 +137,12 @@ function smoothstep(edge0: number, edge1: number, x: number) {
 
 export function ProjectStars({
   progressRef,
-  selectedProjectId,
   onSelectProject,
 }: {
   progressRef: React.MutableRefObject<number>;
   rocketGroupRef?: React.MutableRefObject<THREE.Group | null>;
-  selectedProjectId: string | null;
-  onSelectProject: (id: string) => void;
+  selectedProjectId?: string | null;
+  onSelectProject: (id: string | null) => void;
 }) {
   const { size, camera } = useThree();
   const groupRefs = useRef<(THREE.Group | null)[]>([]);
@@ -151,7 +150,6 @@ export function ProjectStars({
   const threadRefs = useRef<(THREE.Mesh | null)[]>([]);
   const hoverAmountsRef = useRef<number[]>(projects.map(() => 0));
   const hoveredIdRef = useRef<string | null>(null);
-  const selectedIdRef = useRef<string | null>(selectedProjectId);
 
   // Scratch vectors & matrix for zero-allocation constellation thread alignment
   const starPosRef = useRef<THREE.Vector3[]>(projects.map(() => new THREE.Vector3()));
@@ -162,10 +160,6 @@ export function ProjectStars({
   const scratchUp = useRef(new THREE.Vector3());
   const scratchFwd = useRef(new THREE.Vector3());
   const scratchBasis = useRef(new THREE.Matrix4());
-
-  useEffect(() => {
-    selectedIdRef.current = selectedProjectId;
-  }, [selectedProjectId]);
 
   useEffect(() => {
     return () => {
@@ -297,8 +291,7 @@ export function ProjectStars({
 
       grp.visible = true;
 
-      const isActive =
-        hoveredIdRef.current === project.id || selectedIdRef.current === project.id;
+      const isActive = hoveredIdRef.current === project.id;
       hoverAmounts[i] += ((isActive ? 1 : 0) - hoverAmounts[i]) * Math.min(1, dt * 10);
       const hoverMix = hoverAmounts[i];
 
@@ -429,6 +422,7 @@ export function ProjectStars({
             onPointerOut={() => {
               if (hoveredIdRef.current === project.id) {
                 hoveredIdRef.current = null;
+                onSelectProject(null);
               }
               document.body.style.cursor = "auto";
             }}

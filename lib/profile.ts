@@ -68,11 +68,15 @@ export const profile = {
   ] satisfies ExperienceItem[],
   contact: {
     email: "vladislav.solomonov247@gmail.com",
-    resumeUrl: "#resume-placeholder",
+    resumeUrl: "/cv.html",
     resumeLabel: "Download Resume",
     socials: [
       { label: "GitHub", href: "https://github.com/vlat247", external: true },
-      { label: "LinkedIn", href: "https://linkedin.com", external: true },
+      {
+        label: "LinkedIn",
+        href: "https://www.linkedin.com/in/vladislav-solomonov",
+        external: true,
+      },
       { label: "X / Twitter", href: "https://x.com", external: true },
     ] satisfies SocialLink[],
   },

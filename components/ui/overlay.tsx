@@ -243,12 +243,8 @@ export function Overlay({
           <div className="home-hero__cv-wrap">
             <a
               href={profile.contact.resumeUrl}
-              target={profile.contact.resumeUrl.startsWith("http") ? "_blank" : undefined}
-              rel={
-                profile.contact.resumeUrl.startsWith("http")
-                  ? "noopener noreferrer"
-                  : undefined
-              }
+              target="_blank"
+              rel="noopener noreferrer"
               className="home-hero__cv roll-trigger"
               tabIndex={heroVisible ? 0 : -1}
             >
