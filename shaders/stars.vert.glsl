@@ -27,8 +27,12 @@ float easeInOutCubic(float t) {
 }
 
 void main() {
-  // Staggered star birth so stars twinkle into existence across the dark purple space
-  float appear = smooth01(aBirthDelay * 0.62, aBirthDelay * 0.62 + 0.34, uBirth);
+  // During the orbital loading screen, show only a curated subset (~20%) of stars
+  // so the vortex stays minimal and dreamy; remaining sky-dome stars fade in as they settle.
+  float isOrbitStar = step(aBirthDelay, 0.22);
+  float orbitBirth = smooth01(aBirthDelay * 2.8, aBirthDelay * 2.8 + 0.38, uBirth) * isOrbitStar;
+  float settleFadeIn = smooth01(0.25, 0.92, uSettle) * (1.0 - isOrbitStar);
+  float appear = clamp01(orbitBirth + settleFadeIn);
 
   // Orbit position around the screen center at per-star radius, speed, and tilt
   float r = aOrbit.x;
@@ -58,6 +62,6 @@ void main() {
   vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
-  // Size stars to at least 4px so every star reliably lands cleanly on a chunky 4px cell
+  // Size stars to match the permanent 4px screen pixel grid cleanly
   gl_PointSize = aSize * mix(4.5, 4.0, eased) * step(0.005, appear);
 }

@@ -17,6 +17,7 @@ type SceneProps = {
   progressRef: React.MutableRefObject<number>;
   activeProjectRef: React.MutableRefObject<string | null>;
   onProjectHover: (project: Project | null) => void;
+  onIntroProgress?: (percent: number) => void;
   onIntroComplete?: () => void;
 };
 
@@ -34,6 +35,14 @@ type IntroState = {
   complete: boolean;
   orbitCenter: THREE.Vector3;
 };
+
+type ClickPixelBurst = {
+  uv: THREE.Vector2;
+  age: number;
+  active: boolean;
+};
+
+const CLICK_BURST_DURATION = 1.15;
 
 // Camera keyframes reused every frame — allocation-free render loop.
 // Home camera & look targets stay dynamically anchored bottom-left (preserved!).
@@ -98,35 +107,39 @@ type CraterSpec = {
   rim: number;
 };
 
+// Clean, well-spaced organic craters sculpted directly into the moon's mesh
+// (no attached torus rings or floating discs).
 const MOON_CRATERS: CraterSpec[] = [
-  { dir: [-0.22, 0.56, 0.80], radius: 0.29, depth: 0.125, rim: 0.038 },
-  { dir: [0.56, 0.44, 0.70], radius: 0.25, depth: 0.11, rim: 0.034 },
-  { dir: [-0.70, 0.48, 0.52], radius: 0.22, depth: 0.095, rim: 0.03 },
-  { dir: [0.16, 0.16, 0.97], radius: 0.21, depth: 0.09, rim: 0.028 },
-  { dir: [0.68, 0.66, 0.30], radius: 0.16, depth: 0.072, rim: 0.024 },
-  { dir: [-0.56, 0.72, 0.38], radius: 0.15, depth: 0.068, rim: 0.022 },
-  { dir: [0.36, 0.68, 0.63], radius: 0.12, depth: 0.052, rim: 0.018 },
-  { dir: [-0.46, 0.20, 0.86], radius: 0.14, depth: 0.062, rim: 0.02 },
-  { dir: [0.82, 0.22, 0.52], radius: 0.18, depth: 0.078, rim: 0.024 },
-  { dir: [-0.88, 0.12, 0.45], radius: 0.19, depth: 0.082, rim: 0.025 },
-  { dir: [0.92, 0.28, -0.26], radius: 0.28, depth: 0.12, rim: 0.036 },
-  { dir: [0.52, 0.64, -0.56], radius: 0.24, depth: 0.105, rim: 0.032 },
-  { dir: [-0.28, 0.62, -0.73], radius: 0.26, depth: 0.11, rim: 0.034 },
-  { dir: [-0.84, 0.38, -0.38], radius: 0.23, depth: 0.095, rim: 0.03 },
-  { dir: [0.10, 0.22, -0.97], radius: 0.30, depth: 0.13, rim: 0.038 },
-  { dir: [0.64, -0.36, -0.68], radius: 0.26, depth: 0.11, rim: 0.032 },
-  { dir: [-0.58, -0.42, -0.70], radius: 0.24, depth: 0.10, rim: 0.03 },
-  { dir: [0.22, -0.68, 0.70], radius: 0.27, depth: 0.115, rim: 0.034 },
-  { dir: [-0.36, -0.72, 0.58], radius: 0.22, depth: 0.09, rim: 0.028 },
-  { dir: [0.05, -0.92, -0.38], radius: 0.25, depth: 0.105, rim: 0.03 },
+  // Visible upper-front lunar horizon around the bear (well-separated, non-overlapping)
+  { dir: [0.46, 0.66, 0.59], radius: 0.17, depth: 0.095, rim: 0.024 },
+  { dir: [-0.52, 0.68, 0.52], radius: 0.15, depth: 0.085, rim: 0.022 },
+  { dir: [0.74, 0.62, 0.26], radius: 0.13, depth: 0.075, rim: 0.019 },
+  { dir: [-0.72, 0.65, 0.24], radius: 0.12, depth: 0.07, rim: 0.018 },
+  { dir: [0.16, 0.72, 0.67], radius: 0.105, depth: 0.06, rim: 0.015 },
+  { dir: [-0.22, 0.75, 0.62], radius: 0.09, depth: 0.052, rim: 0.014 },
+  { dir: [0.56, 0.80, 0.20], radius: 0.085, depth: 0.048, rim: 0.013 },
+
+  // Lower-front, sides, and back craters visible during scroll descent & orbit
+  { dir: [-0.14, 0.42, 0.90], radius: 0.22, depth: 0.11, rim: 0.026 },
+  { dir: [0.58, 0.36, 0.73], radius: 0.19, depth: 0.095, rim: 0.024 },
+  { dir: [-0.70, 0.38, 0.60], radius: 0.18, depth: 0.09, rim: 0.022 },
+  { dir: [0.18, 0.12, 0.97], radius: 0.17, depth: 0.085, rim: 0.02 },
+  { dir: [0.92, 0.28, -0.26], radius: 0.22, depth: 0.11, rim: 0.026 },
+  { dir: [0.52, 0.64, -0.56], radius: 0.19, depth: 0.095, rim: 0.023 },
+  { dir: [-0.28, 0.62, -0.73], radius: 0.21, depth: 0.105, rim: 0.025 },
+  { dir: [-0.84, 0.38, -0.38], radius: 0.18, depth: 0.09, rim: 0.022 },
+  { dir: [0.10, 0.22, -0.97], radius: 0.24, depth: 0.115, rim: 0.028 },
+  { dir: [0.64, -0.36, -0.68], radius: 0.21, depth: 0.10, rim: 0.024 },
+  { dir: [-0.58, -0.42, -0.70], radius: 0.19, depth: 0.095, rim: 0.022 },
 ];
 
-const BASE_PIXEL_SIZE = 4.0;
+const BEAR_PIXEL_SIZE = 4.0;
 const MOON_RADIUS = 1.56;
 const MOON_CENTER_Y = -0.58;
 
 function createMoonGeometry() {
-  const geo = new THREE.IcosahedronGeometry(MOON_RADIUS, 4);
+  // Higher subdivision (detail 5) gives smooth, crisp concave crater bowls directly in the mesh
+  const geo = new THREE.IcosahedronGeometry(MOON_RADIUS, 5);
   const pos = geo.getAttribute("position");
   const colors = new Float32Array(pos.count * 3);
 
@@ -135,10 +148,10 @@ function createMoonGeometry() {
     vec: new THREE.Vector3(...c.dir).normalize(),
   }));
 
-  const regolithBase = new THREE.Color("#adb3c1");
-  const regolithHigh = new THREE.Color("#cdd2de");
-  const mariaDark = new THREE.Color("#858b9b");
-  const craterFloor = new THREE.Color("#63697a");
+  const regolithBase = new THREE.Color("#b0b6c4");
+  const regolithHigh = new THREE.Color("#ced4e2");
+  const mariaDark = new THREE.Color("#888ea0");
+  const craterFloor = new THREE.Color("#52586c");
   const color = new THREE.Color();
   const dir = new THREE.Vector3();
 
@@ -149,13 +162,13 @@ function createMoonGeometry() {
       Math.sin(dir.x * 2.6 + dir.z * 1.8) * 0.5 +
       Math.cos(dir.y * 2.2 - dir.x * 2.1) * 0.5;
     const microRelief =
-      Math.sin(dir.x * 9.3 + dir.y * 7.1) * Math.cos(dir.z * 8.4) * 0.018 +
-      Math.sin(dir.y * 15.2 - dir.z * 13.7) * 0.008;
+      Math.sin(dir.x * 9.3 + dir.y * 7.1) * Math.cos(dir.z * 8.4) * 0.014 +
+      Math.sin(dir.y * 15.2 - dir.z * 13.7) * 0.006;
 
-    let displacement = microRelief + mariaWave * 0.016;
+    let displacement = microRelief + mariaWave * 0.014;
 
     const mariaMix = smoothstep(-0.15, 0.65, mariaWave);
-    color.copy(regolithBase).lerp(mariaDark, mariaMix * 0.52);
+    color.copy(regolithBase).lerp(mariaDark, mariaMix * 0.45);
 
     for (let c = 0; c < craterDirs.length; c++) {
       const crater = craterDirs[c];
@@ -163,23 +176,26 @@ function createMoonGeometry() {
       const angle = Math.acos(dot);
       const u = angle / crater.radius;
 
-      if (u < 1.38) {
+      if (u < 1.35) {
         if (u < 1.0) {
-          const bowl = Math.pow(1 - u * u, 1.45);
+          // Smooth flat-bottomed lunar crater bowl
+          const bowl = Math.pow(1 - u * u, 1.35);
           displacement -= crater.depth * bowl;
-          color.lerp(craterFloor, bowl * 0.72);
+          color.lerp(craterFloor, Math.min(1, bowl * 0.88));
         }
-        if (u > 0.72) {
-          const rimT = (u - 0.72) / (1.38 - 0.72);
+        if (u > 0.78) {
+          // Subtle natural raised crater rim
+          const rimT = (u - 0.78) / (1.35 - 0.78);
           const rimProfile = Math.sin(rimT * Math.PI);
           const rimBump = rimProfile * rimProfile;
           displacement += crater.rim * rimBump;
-          color.lerp(regolithHigh, rimBump * 0.42);
+          color.lerp(regolithHigh, rimBump * 0.52);
         }
       }
     }
 
-    const topBlend = smoothstep(0.92, 0.995, dir.y);
+    // Keep the immediate bear seating spot at the pole gently leveled
+    const topBlend = smoothstep(0.94, 0.995, dir.y);
     displacement = lerp(displacement, -0.02, topBlend);
 
     const r = MOON_RADIUS + displacement;
@@ -208,7 +224,6 @@ function Moon({ introRef }: { introRef: React.MutableRefObject<IntroState> }) {
     const rev = introRef.current.moonReveal;
     if (meshRef.current) {
       meshRef.current.visible = rev > 0.004;
-      // Subtle emergence from deep space into exact Home scale (1.0)
       const s = lerp(0.86, 1.0, rev);
       meshRef.current.scale.setScalar(s);
     }
@@ -267,8 +282,8 @@ function Nebula({ progressRef }: { progressRef: React.MutableRefObject<number> }
     const depix = smoothstep(0.81, 0.92, p);
     const pixelSize =
       p < 0.5
-        ? lerp(BASE_PIXEL_SIZE, 9.5, descentPix)
-        : lerp(9.5, BASE_PIXEL_SIZE, depix);
+        ? lerp(BEAR_PIXEL_SIZE, 9.5, descentPix)
+        : lerp(9.5, BEAR_PIXEL_SIZE, depix);
 
     mat.uniforms.uTime.value = state.clock.elapsedTime;
     mat.uniforms.uResolution.value.set(
@@ -397,9 +412,14 @@ function Stars({
 function SceneRig({
   progressRef,
   introRef,
+  clickBurstRef,
+  onIntroProgress,
   onIntroComplete,
-}: SceneProps & { introRef: React.MutableRefObject<IntroState> }) {
-  const { gl, scene, camera, pointer, size } = useThree();
+}: SceneProps & {
+  introRef: React.MutableRefObject<IntroState>;
+  clickBurstRef: React.MutableRefObject<ClickPixelBurst>;
+}) {
+  const { gl, scene, camera, pointer, raycaster, size } = useThree();
   const lightsGroup = useRef<THREE.Group>(null);
   const moonGroup = useRef<THREE.Group>(null);
   const cozyGroup = useRef<THREE.Group>(null);
@@ -432,7 +452,19 @@ function SceneRig({
     }
     camera.layers.enable(0);
     camera.layers.enable(1);
-  }, [camera]);
+    // Enable Layer 1 on the raycaster so pointer hover & clicks hit the bear reliably
+    raycaster.layers.enable(0);
+    raycaster.layers.enable(1);
+  }, [camera, raycaster]);
+
+  const triggerBearPixelBurst = (clientX: number, clientY: number) => {
+    const rect = gl.domElement.getBoundingClientRect();
+    const uvX = clamp01((clientX - rect.left) / Math.max(1, rect.width));
+    const uvY = clamp01(1 - (clientY - rect.top) / Math.max(1, rect.height));
+    clickBurstRef.current.uv.set(uvX, uvY);
+    clickBurstRef.current.age = 0;
+    clickBurstRef.current.active = true;
+  };
 
   // Real asset readiness synchronization:
   // waits for fonts + WebGL shader pre-compilation + mounted 3D geometries + warm GPU frames.
@@ -468,8 +500,9 @@ function SceneRig({
             intro.settle = 1;
             intro.moonReveal = 1;
             intro.bearReveal = 1;
-            intro.bearPixelSize = BASE_PIXEL_SIZE;
+            intro.bearPixelSize = BEAR_PIXEL_SIZE;
             intro.complete = true;
+            onIntroProgress?.(100);
             if (!intro.navNotified) {
               intro.navNotified = true;
               onIntroComplete?.();
@@ -482,7 +515,7 @@ function SceneRig({
     return () => {
       cancelled = true;
     };
-  }, [gl, scene, camera, introRef, onIntroComplete]);
+  }, [gl, scene, camera, introRef, onIntroProgress, onIntroComplete]);
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
@@ -496,8 +529,9 @@ function SceneRig({
       intro.settle = 1;
       intro.moonReveal = 1;
       intro.bearReveal = 1;
-      intro.bearPixelSize = BASE_PIXEL_SIZE;
+      intro.bearPixelSize = BEAR_PIXEL_SIZE;
       intro.complete = true;
+      onIntroProgress?.(100);
       if (!intro.navNotified) {
         intro.navNotified = true;
         onIntroComplete?.();
@@ -530,23 +564,31 @@ function SceneRig({
         // Phase 3: Bear materializes from huge square pixels (52px) down to permanent 4px retro 3D
         intro.bearReveal = smoothstep(1.4, 2.95, sinceReady);
         intro.bearPixelSize =
-          BASE_PIXEL_SIZE + (52.0 - BASE_PIXEL_SIZE) * Math.pow(1.0 - intro.bearReveal, 2.35);
+          BEAR_PIXEL_SIZE + (52.0 - BEAR_PIXEL_SIZE) * Math.pow(1.0 - intro.bearReveal, 2.35);
+
+        // Smooth 55% -> 100% progress as stars settle and bear materializes
+        const settlePct = 55 + clamp01(sinceReady / 2.75) * 45;
+        onIntroProgress?.(settlePct);
 
         // Phase 4: Reveal navigation as the bear settles into crisp retro 3D
         if (sinceReady >= 2.75 && !intro.navNotified) {
           intro.navNotified = true;
+          onIntroProgress?.(100);
           onIntroComplete?.();
         }
         if (sinceReady >= 3.05) {
           intro.settle = 1;
           intro.moonReveal = 1;
           intro.bearReveal = 1;
-          intro.bearPixelSize = BASE_PIXEL_SIZE;
+          intro.bearPixelSize = BEAR_PIXEL_SIZE;
           intro.complete = true;
         }
       } else {
-        // Keep orbiting smoothly while waiting for real asset readiness
+        // Keep orbiting smoothly while waiting for real asset readiness (15% -> 55%)
         intro.orbitPhase += dt * 0.95;
+        const waitCap = intro.assetsReady ? 55 : 46;
+        const bootPct = 12 + smoothstep(0, 1.15, intro.elapsed) * (waitCap - 12);
+        onIntroProgress?.(bootPct);
       }
     }
 
@@ -655,14 +697,34 @@ function SceneRig({
       {/* Home & Scene 1: Preserved Moon (Layer 0) + Polar Bear (Layer 1) */}
       <group ref={moonGroup}>
         <Moon introRef={introRef} />
-        <group ref={bearOnMoon} position={[0, 0.93, 0.05]} scale={1.15} visible={false}>
+        <group
+          ref={bearOnMoon}
+          position={[0, 0.93, 0.05]}
+          scale={1.15}
+          visible={false}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = "pointer";
+          }}
+          onPointerOut={() => {
+            document.body.style.cursor = "auto";
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            triggerBearPixelBurst(e.clientX, e.clientY);
+          }}
+        >
           <Bear progressRef={progressRef} walkingRef={walkingRef} mode="sit" />
         </group>
       </group>
 
       {/* Scene 5 & 6: Cozy 3D Floating Home Sanctuary + Relaxing Bear */}
       <group ref={cozyGroup} visible={false}>
-        <CozyHome progressRef={progressRef} walkingRef={walkingRef} />
+        <CozyHome
+          progressRef={progressRef}
+          walkingRef={walkingRef}
+          onBearClick={triggerBearPixelBurst}
+        />
       </group>
     </>
   );
@@ -679,9 +741,11 @@ function SceneRig({
 function ProgressivePixelationEffect({
   progressRef,
   introRef,
+  clickBurstRef,
 }: {
   progressRef: React.MutableRefObject<number>;
   introRef: React.MutableRefObject<IntroState>;
+  clickBurstRef: React.MutableRefObject<ClickPixelBurst>;
 }) {
   const { gl, scene, camera, size } = useThree();
 
@@ -694,7 +758,7 @@ function ProgressivePixelationEffect({
   } | null>(null);
 
   useEffect(() => {
-    const rtOpts: THREE.RenderTargetOptions = {
+    const envOpts: THREE.RenderTargetOptions = {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       format: THREE.RGBAFormat,
@@ -703,10 +767,19 @@ function ProgressivePixelationEffect({
       stencilBuffer: false,
     };
 
-    const envTarget = new THREE.WebGLRenderTarget(1, 1, rtOpts);
+    const bearOpts: THREE.RenderTargetOptions = {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.HalfFloatType,
+      depthBuffer: true,
+      stencilBuffer: false,
+    };
+
+    const envTarget = new THREE.WebGLRenderTarget(1, 1, envOpts);
     envTarget.texture.generateMipmaps = false;
 
-    const bearTarget = new THREE.WebGLRenderTarget(1, 1, rtOpts);
+    const bearTarget = new THREE.WebGLRenderTarget(1, 1, bearOpts);
     bearTarget.texture.generateMipmaps = false;
 
     const mat = new THREE.ShaderMaterial({
@@ -714,11 +787,14 @@ function ProgressivePixelationEffect({
         tDiffuse: { value: envTarget.texture },
         tBear: { value: bearTarget.texture },
         uResolution: { value: new THREE.Vector2(1, 1) },
-        uPixelSize: { value: BASE_PIXEL_SIZE },
+        uPixelSize: { value: BEAR_PIXEL_SIZE },
         uQuantize: { value: 0.0 },
-        uBearActive: { value: 0.0 },
+        uBearActive: { value: 1.0 },
         uBearPixelSize: { value: 52.0 },
         uBearOpacity: { value: 0.0 },
+        uClickUv: { value: new THREE.Vector2(0.5, 0.5) },
+        uClickStrength: { value: 0.0 },
+        uClickRadius: { value: 0.0 },
       },
       vertexShader: pixelationVertex,
       fragmentShader: pixelationFragment,
@@ -758,12 +834,35 @@ function ProgressivePixelationEffect({
     post.material.uniforms.uResolution.value.set(w, h);
   }, [size.width, size.height]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const post = postRef.current;
     if (!post) return;
 
     const p = clamp01(progressRef.current);
     const intro = introRef.current;
+    const burst = clickBurstRef.current;
+
+    // Advance localized bear-click pixelation ripple
+    if (burst.active) {
+      burst.age += Math.min(0.05, delta);
+      if (burst.age >= CLICK_BURST_DURATION) {
+        burst.active = false;
+        post.material.uniforms.uClickStrength.value = 0.0;
+        post.material.uniforms.uClickRadius.value = 0.0;
+      } else {
+        const t = burst.age / CLICK_BURST_DURATION;
+        // Fast pop into chunky load-phase pixels, then smooth resolve back to 4px
+        const strength = 1.0 - smoothstep(0.08, 1.0, t);
+        const expand = smoothstep(0.0, 0.14, t);
+        const shrink = 1.0 - smoothstep(0.65, 1.0, t);
+        post.material.uniforms.uClickUv.value.copy(burst.uv);
+        post.material.uniforms.uClickStrength.value = strength;
+        post.material.uniforms.uClickRadius.value = 0.125 * expand * (0.45 + 0.55 * shrink);
+      }
+    } else {
+      post.material.uniforms.uClickStrength.value = 0.0;
+      post.material.uniforms.uClickRadius.value = 0.0;
+    }
 
     // Pause WebGL rendering while behind the opaque Pixel-Art RPG World
     if (p > 0.27 && p < 0.76) {
@@ -772,63 +871,56 @@ function ProgressivePixelationEffect({
 
     const bearIntroActive = !intro.complete && p < 0.05;
 
-    if (bearIntroActive) {
-      // PASS 1: Environment ONLY (Layer 0 — cosmic bg, orbiting/settled stars, moon) — ZERO pixelation!
-      camera.layers.set(0);
-      gl.setRenderTarget(post.envTarget);
-      gl.setClearColor(CLEAR_ENV_COLOR, 1);
-      gl.clear();
-      gl.render(scene, camera);
+    // Permanent 4px retro pixelation across the whole 3D screen (moon, bg, stars, bear);
+    // ramps up to 9.5px during Scene 1/5 scroll bridge into the Pixel-Art RPG World.
+    let envPixelSize = BEAR_PIXEL_SIZE;
+    let quantize = 0.0;
 
-      // PASS 2: Bear ONLY (Layer 1) onto transparent alpha buffer
-      const showBear = intro.bearReveal > 0.004;
-      if (showBear) {
-        camera.layers.set(1);
-        gl.setRenderTarget(post.bearTarget);
-        gl.setClearColor(CLEAR_TRANSPARENT, 0);
-        gl.clear();
-        gl.render(scene, camera);
-      }
-
-      // Restore both layers
-      camera.layers.enable(0);
-      camera.layers.enable(1);
-
-      post.material.uniforms.uPixelSize.value = BASE_PIXEL_SIZE;
-      post.material.uniforms.uQuantize.value = 0.0;
-      post.material.uniforms.uBearActive.value = showBear ? 1.0 : 0.0;
-      post.material.uniforms.uBearPixelSize.value = intro.bearPixelSize;
-      post.material.uniforms.uBearOpacity.value = smoothstep(0.0, 0.2, intro.bearReveal);
-    } else {
-      // Permanent crisp retro 3D pixelation across the whole screen throughout the site
-      camera.layers.enable(0);
-      camera.layers.enable(1);
-
-      let pixelSize = BASE_PIXEL_SIZE;
-      let quantize = 0.0;
-
+    if (!bearIntroActive) {
       if (p < 0.5) {
-        // Home stays permanently at chunky 4px retro 3D; Scene 1 ramps 4px -> 9.5px into Pixel World
-        const descentPix = smoothstep(0.07, 0.22, p);
-        pixelSize = lerp(BASE_PIXEL_SIZE, 9.5, descentPix);
+        const descentPix = smoothstep(0.08, 0.22, p);
+        envPixelSize = lerp(BEAR_PIXEL_SIZE, 9.5, descentPix);
         quantize = descentPix;
       } else {
-        // Scene 5 returns 9.5px -> permanent 4px retro 3D in Cozy Home & About
         const depix = smoothstep(0.81, 0.92, p);
-        pixelSize = lerp(9.5, BASE_PIXEL_SIZE, depix);
+        envPixelSize = lerp(9.5, BEAR_PIXEL_SIZE, depix);
         quantize = 1.0 - depix;
       }
+    }
 
-      post.material.uniforms.uPixelSize.value = pixelSize;
-      post.material.uniforms.uQuantize.value = quantize;
-      post.material.uniforms.uBearActive.value = 0.0;
-      post.material.uniforms.uBearOpacity.value = 0.0;
+    // ALWAYS isolate Layer 0 (unpixelated bg, stars, moon, house) from Layer 1 (permanently pixelated Bear!)
+    // PASS 1: Environment ONLY (Layer 0)
+    camera.layers.set(0);
+    gl.setRenderTarget(post.envTarget);
+    gl.setClearColor(CLEAR_ENV_COLOR, 1);
+    gl.clear();
+    gl.render(scene, camera);
 
-      gl.setRenderTarget(post.envTarget);
-      gl.setClearColor(CLEAR_ENV_COLOR, 1);
+    // PASS 2: Bear ONLY (Layer 1) onto transparent alpha buffer
+    const showBear = !bearIntroActive || intro.bearReveal > 0.004;
+    if (showBear) {
+      camera.layers.set(1);
+      gl.setRenderTarget(post.bearTarget);
+      gl.setClearColor(CLEAR_TRANSPARENT, 0);
       gl.clear();
       gl.render(scene, camera);
     }
+
+    // Restore both layers
+    camera.layers.enable(0);
+    camera.layers.enable(1);
+
+    const bearBasePixel = bearIntroActive
+      ? intro.bearPixelSize
+      : Math.max(BEAR_PIXEL_SIZE, envPixelSize);
+
+    post.material.uniforms.uPixelSize.value = envPixelSize;
+    post.material.uniforms.uQuantize.value = quantize;
+    post.material.uniforms.uBearActive.value = showBear ? 1.0 : 0.0;
+    post.material.uniforms.uBearPixelSize.value = bearBasePixel;
+    post.material.uniforms.uBearOpacity.value = bearIntroActive
+      ? smoothstep(0.0, 0.2, intro.bearReveal)
+      : 1.0;
 
     gl.setRenderTarget(null);
     gl.clear();
@@ -842,6 +934,7 @@ export default function PortfolioScene({
   progressRef,
   activeProjectRef,
   onProjectHover,
+  onIntroProgress,
   onIntroComplete,
 }: SceneProps) {
   const introRef = useRef<IntroState>({
@@ -859,6 +952,12 @@ export default function PortfolioScene({
     orbitCenter: new THREE.Vector3(1.75, 1.76, 0),
   });
 
+  const clickBurstRef = useRef<ClickPixelBurst>({
+    uv: new THREE.Vector2(0.5, 0.5),
+    age: CLICK_BURST_DURATION,
+    active: false,
+  });
+
   return (
     <Canvas
       shadows
@@ -871,10 +970,16 @@ export default function PortfolioScene({
           progressRef={progressRef}
           activeProjectRef={activeProjectRef}
           onProjectHover={onProjectHover}
+          onIntroProgress={onIntroProgress}
           onIntroComplete={onIntroComplete}
           introRef={introRef}
+          clickBurstRef={clickBurstRef}
         />
-        <ProgressivePixelationEffect progressRef={progressRef} introRef={introRef} />
+        <ProgressivePixelationEffect
+          progressRef={progressRef}
+          introRef={introRef}
+          clickBurstRef={clickBurstRef}
+        />
       </Suspense>
     </Canvas>
   );

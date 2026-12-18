@@ -99,12 +99,15 @@ function createSanctuaryIslandGeometry() {
 export function CozyHome({
   progressRef,
   walkingRef,
+  onBearClick,
 }: {
   progressRef: ProgressRef;
   walkingRef: WalkingRef;
+  onBearClick?: (clientX: number, clientY: number) => void;
 }) {
   const islandGeo = useMemo(() => createSanctuaryIslandGeometry(), []);
   const groupRef = useRef<THREE.Group>(null);
+  const bearGroupRef = useRef<THREE.Group>(null);
   const lanternLightRef = useRef<THREE.PointLight>(null);
   const smokeGroupRef = useRef<THREE.Group>(null);
   const crystalRefs = useRef<(THREE.Mesh | null)[]>([]);
@@ -112,6 +115,19 @@ export function CozyHome({
   useEffect(() => {
     return () => islandGeo.dispose();
   }, [islandGeo]);
+
+  // Put CozyHome's bear on Layer 1 and lantern light on Layers 0 & 1 so bear-only click pixelation works here too
+  useEffect(() => {
+    if (bearGroupRef.current) {
+      bearGroupRef.current.traverse((obj) => {
+        obj.layers.set(1);
+      });
+    }
+    if (lanternLightRef.current) {
+      lanternLightRef.current.layers.enable(0);
+      lanternLightRef.current.layers.enable(1);
+    }
+  }, []);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
@@ -332,7 +348,22 @@ export function CozyHome({
         </mesh>
 
         {/* Polar bear sitting down and relaxing on the cozy pillow */}
-        <group position={[0, 0.2, 0.05]} scale={0.62}>
+        <group
+          ref={bearGroupRef}
+          position={[0, 0.2, 0.05]}
+          scale={0.62}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = "pointer";
+          }}
+          onPointerOut={() => {
+            document.body.style.cursor = "auto";
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onBearClick?.(e.clientX, e.clientY);
+          }}
+        >
           <Bear progressRef={progressRef} walkingRef={walkingRef} mode="relax" />
         </group>
       </group>

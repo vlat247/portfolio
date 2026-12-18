@@ -30,6 +30,9 @@ export function PortfolioExperience() {
   const activeProjectRef = useRef<string | null>(null);
   const dismissedProjectIdRef = useRef<string | null>(null);
   const stageRef = useRef<JourneyStage>("home");
+  const loadPctTextRef = useRef<HTMLSpanElement>(null);
+  const loadBarFillRef = useRef<HTMLSpanElement>(null);
+  const lastDisplayedPctRef = useRef(0);
 
   const [stage, setStage] = useState<JourneyStage>("home");
   const [discoveredProject, setDiscoveredProject] = useState<Project | null>(null);
@@ -105,9 +108,22 @@ export function PortfolioExperience() {
     activeProjectRef.current = project?.id ?? null;
   }, []);
 
-  const handleIntroComplete = useCallback(() => {
-    setIntroComplete(true);
+  const handleIntroProgress = useCallback((percent: number) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(percent)));
+    if (clamped < lastDisplayedPctRef.current) return;
+    lastDisplayedPctRef.current = clamped;
+    if (loadPctTextRef.current) {
+      loadPctTextRef.current.textContent = `${String(clamped).padStart(2, "0")}%`;
+    }
+    if (loadBarFillRef.current) {
+      loadBarFillRef.current.style.transform = `scaleX(${clamped / 100})`;
+    }
   }, []);
+
+  const handleIntroComplete = useCallback(() => {
+    handleIntroProgress(100);
+    setIntroComplete(true);
+  }, [handleIntroProgress]);
 
   return (
     <div className="site-shell">
@@ -117,8 +133,23 @@ export function PortfolioExperience() {
           progressRef={progressRef}
           activeProjectRef={activeProjectRef}
           onProjectHover={handleProjectHover}
+          onIntroProgress={handleIntroProgress}
           onIntroComplete={handleIntroComplete}
         />
+      </div>
+
+      {/* Synchronized universe-formation loading percentage centered inside the orbiting stars */}
+      <div
+        className={`intro-loader ${introComplete ? "is-done" : ""}`}
+        aria-live="polite"
+        aria-hidden={introComplete}
+      >
+        <span ref={loadPctTextRef} className="intro-loader__pct">
+          00%
+        </span>
+        <span className="intro-loader__track" aria-hidden>
+          <span ref={loadBarFillRef} className="intro-loader__fill" />
+        </span>
       </div>
 
       {/* Seamless Pixel-Art RPG Overworld Layer (Scenes 2–4) */}

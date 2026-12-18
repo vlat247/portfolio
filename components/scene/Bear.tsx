@@ -29,6 +29,174 @@ const smoothstep = (a: number, b: number, x: number) => {
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** Asymmetric music-beat pulse (snappy head-nod on the kick, smooth chill bounce back). */
+function beatHit(t: number, bpm = 94): number {
+  const phase = ((t * bpm) / 60) % 1;
+  const attack = smoothstep(0, 0.14, phase);
+  const decay = Math.exp(-phase * 4.4);
+  return attack * decay * 1.45;
+}
+
+const PARTICLE_FILL = "#0b0914";
+const PARTICLE_BORDER = "#f6f8fc";
+
+type HeadphoneParticleSpec = {
+  side: -1 | 1;
+  offset: number;
+  speed: number;
+  driftY: number;
+  driftX: number;
+  driftZ: number;
+  isNote: boolean;
+};
+
+const HEADPHONE_PARTICLES: HeadphoneParticleSpec[] = [
+  // Left ear cup (-1)
+  { side: -1, offset: 0.0, speed: 0.42, driftX: 0.44, driftY: 0.42, driftZ: 0.05, isNote: true },
+  { side: -1, offset: 0.52, speed: 0.46, driftX: 0.36, driftY: 0.34, driftZ: -0.04, isNote: false },
+  // Right ear cup (+1)
+  { side: 1, offset: 0.25, speed: 0.43, driftX: 0.44, driftY: 0.44, driftZ: 0.05, isNote: true },
+  { side: 1, offset: 0.76, speed: 0.45, driftX: 0.38, driftY: 0.34, driftZ: -0.04, isNote: false },
+];
+
+/**
+ * Pooled glowing musical notes & stardust sparks floating out of both headphone ear cups
+ * in sync with the bear's music groove.
+ */
+function HeadphoneParticles({
+  enabled = true,
+  bpm = 94,
+}: {
+  enabled?: boolean;
+  bpm?: number;
+}) {
+  const itemRefs = useRef<(THREE.Group | null)[]>([]);
+  const pulseRingRefs = useRef<(THREE.Mesh | null)[]>([]);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    const hit = beatHit(t, bpm);
+
+    // Subtle pulsing bass rings right outside each headphone ear cup
+    pulseRingRefs.current.forEach((ring, idx) => {
+      if (!ring) return;
+      ring.visible = enabled;
+      if (!enabled) return;
+      const side = idx === 0 ? -1 : 1;
+      const expand = 0.85 + hit * 0.55;
+      ring.scale.set(expand, expand, 1);
+      ring.position.x = side * (0.28 + hit * 0.03);
+    });
+
+    // Floating music notes & glowing sparks streaming outward & upward from the ear cups
+    for (let i = 0; i < HEADPHONE_PARTICLES.length; i++) {
+      const grp = itemRefs.current[i];
+      if (!grp) continue;
+      grp.visible = enabled;
+      if (!enabled) continue;
+
+      const spec = HEADPHONE_PARTICLES[i];
+      const life = (t * spec.speed + spec.offset) % 1;
+
+      // Smooth arc outward from ear cup -> gently rising into space with wavy beat sway
+      const easeOut = 1 - Math.pow(1 - life, 1.8);
+      const x = spec.side * (0.285 + easeOut * spec.driftX);
+      const y = -0.02 + life * spec.driftY + Math.sin(life * Math.PI * 2 + spec.offset * 6) * 0.04;
+      const z = spec.driftZ * easeOut + Math.cos(life * Math.PI * 2 + i) * 0.025;
+
+      grp.position.set(x, y, z);
+
+      // Pop in smoothly, pulse slightly on the beat, then shrink away cleanly at end of life
+      const fadeIn = smoothstep(0.0, 0.16, life);
+      const fadeOut = 1 - smoothstep(0.65, 1.0, life);
+      const scale = fadeIn * fadeOut * (0.85 + hit * 0.28);
+      grp.scale.setScalar(Math.max(0.001, scale));
+      grp.rotation.z = Math.sin(t * 2.5 + i) * 0.22;
+      grp.rotation.y = spec.isNote ? Math.sin(t * 1.4 + i) * 0.35 : t * 2.2 + i;
+    }
+  });
+
+  return (
+    <group>
+      {/* Subtle beat-reactive monochrome sound rings hugging each ear cup */}
+      {([-1, 1] as const).map((side, idx) => (
+        <mesh
+          key={`cup-ring-${side}`}
+          ref={(el) => {
+            pulseRingRefs.current[idx] = el;
+          }}
+          position={[side * 0.28, -0.038, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+        >
+          <ringGeometry args={[0.056, 0.07, 16]} />
+          <meshBasicMaterial
+            color={PARTICLE_BORDER}
+            transparent
+            opacity={0.32}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
+
+      {/* Dark-filled 3D music notes & diamond sparks with crisp white BackSide borders */}
+      {HEADPHONE_PARTICLES.map((spec, idx) => (
+        <group
+          key={`hp-p-${idx}`}
+          ref={(el) => {
+            itemRefs.current[idx] = el;
+          }}
+        >
+          {spec.isNote ? (
+            <group scale={0.9}>
+              {/* Note head: dark core + crisp white outline shell */}
+              <mesh position={[0, 0, 0]} scale={[1.25, 0.92, 0.92]}>
+                <sphereGeometry args={[0.03, 8, 6]} />
+                <meshBasicMaterial color={PARTICLE_FILL} />
+              </mesh>
+              <mesh position={[0, 0, 0]} scale={[1.68, 1.32, 1.32]}>
+                <sphereGeometry args={[0.03, 8, 6]} />
+                <meshBasicMaterial color={PARTICLE_BORDER} side={THREE.BackSide} />
+              </mesh>
+
+              {/* Note stem: dark core + white border */}
+              <mesh position={[0.025, 0.06, 0]}>
+                <boxGeometry args={[0.016, 0.12, 0.016]} />
+                <meshBasicMaterial color={PARTICLE_FILL} />
+              </mesh>
+              <mesh position={[0.025, 0.06, 0]}>
+                <boxGeometry args={[0.034, 0.138, 0.034]} />
+                <meshBasicMaterial color={PARTICLE_BORDER} side={THREE.BackSide} />
+              </mesh>
+
+              {/* Note flag: dark core + white border */}
+              <mesh position={[0.052, 0.102, 0]} rotation={[0, 0, -0.45]}>
+                <boxGeometry args={[0.054, 0.022, 0.016]} />
+                <meshBasicMaterial color={PARTICLE_FILL} />
+              </mesh>
+              <mesh position={[0.052, 0.102, 0]} rotation={[0, 0, -0.45]}>
+                <boxGeometry args={[0.072, 0.04, 0.034]} />
+                <meshBasicMaterial color={PARTICLE_BORDER} side={THREE.BackSide} />
+              </mesh>
+            </group>
+          ) : (
+            <group>
+              {/* Diamond spark: dark core + crisp white outline shell */}
+              <mesh>
+                <octahedronGeometry args={[0.03, 0]} />
+                <meshBasicMaterial color={PARTICLE_FILL} />
+              </mesh>
+              <mesh scale={1.48}>
+                <octahedronGeometry args={[0.03, 0]} />
+                <meshBasicMaterial color={PARTICLE_BORDER} side={THREE.BackSide} />
+              </mesh>
+            </group>
+          )}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 // Clean polar-bear white palette with high-contrast dark accessories
 // so the silhouette, shades, headphones, nose, and claws stay crisp
 // through the 4px pixelation pass.
@@ -413,6 +581,12 @@ function BearModel({
                 </mesh>
               </group>
             ))}
+
+            {/* Glowing musical notes & sound particles floating out of both ear cups */}
+            <HeadphoneParticles
+              enabled={mode === "sit" || mode === "relax"}
+              bpm={mode === "relax" ? 78 : 94}
+            />
           </group>
         </group>
 
@@ -558,68 +732,89 @@ export function Bear({
       const stepSwing = stepPhase * Math.sin(t * 6.5) * 0.35;
       walkingRef.current = stand > 0.5;
 
+      // 94 BPM lo-fi / hip-hop beat groove while seated (smoothly fades out as bear stands)
+      const vibe = 1 - stand;
+      const bpm = 94;
+      const hit = beatHit(t, bpm);
+      const hitLag = beatHit(Math.max(0, t - 0.055), bpm);
+      const halfBeatWave = Math.sin((t * bpm * Math.PI) / 60); // alternates L/R every beat
+      const barWave = Math.sin((t * bpm * Math.PI) / 120);
+
       if (group.current) {
-        const idleBob = Math.sin(t * 1.5) * 0.008 * (1 - stand);
+        const beatBounce = hit * 0.018 * vibe;
         const stepBob = stepPhase * Math.abs(Math.sin(t * 6.5)) * 0.025;
         // Raise smoothly as legs rotate down underneath the bear
-        group.current.position.y = idleBob + lerp(0, 0.34, stand) + stepBob;
+        group.current.position.y = beatBounce + lerp(0, 0.34, stand) + stepBob;
         group.current.rotation.x = 0;
         group.current.position.z = 0;
       }
 
       if (torso.current) {
-        const grooveX = Math.sin(t * 2.4) * 0.018 * (1 - stand);
-        const grooveZ = Math.sin(t * 1.2) * 0.015 * (1 - stand);
-        torso.current.rotation.x = lerp(-0.06, 0.04, stand) + grooveX;
-        torso.current.rotation.z = grooveZ;
+        const grooveNod = hitLag * 0.055 * vibe;
+        const grooveSway = halfBeatWave * 0.042 * vibe;
+        torso.current.rotation.x = lerp(-0.06, 0.04, stand) + grooveNod;
+        torso.current.rotation.z = grooveSway;
       }
 
       if (head.current) {
-        head.current.rotation.x = 0.04 + Math.sin(t * 2.4 - 0.35) * 0.045 * (1 - stand * 0.5);
-        head.current.rotation.y = Math.sin(t * 0.65) * 0.08;
-        head.current.rotation.z = -0.03 + Math.sin(t * 1.2) * 0.025;
+        // Snappy down-nod on every beat + relaxed side-to-side head sway
+        head.current.rotation.x = 0.03 + hit * 0.155 * vibe + Math.sin(t * 1.4) * 0.02;
+        head.current.rotation.y = barWave * 0.11 * vibe + Math.sin(t * 0.55) * 0.04;
+        head.current.rotation.z = -0.02 + halfBeatWave * 0.075 * vibe;
       }
 
-      const groove = Math.sin(t * 2.4) * 0.022 * (1 - stand);
+      // Alternating paw/foot tap on the beat!
+      const oddBeatTap = Math.max(0, halfBeatWave) * hit * 0.09 * vibe;
+      const evenBeatTap = Math.max(0, -halfBeatWave) * hit * 0.09 * vibe;
       if (leftLegYaw.current) leftLegYaw.current.rotation.y = lerp(-0.56, 0, stand);
       if (rightLegYaw.current) rightLegYaw.current.rotation.y = lerp(0.56, 0, stand);
-      if (leftLeg.current) leftLeg.current.rotation.x = lerp(-1.42 + groove, stepSwing, stand);
-      if (rightLeg.current) rightLeg.current.rotation.x = lerp(-1.42 - groove * 0.8, -stepSwing, stand);
-      if (leftArm.current) leftArm.current.rotation.x = lerp(groove * 0.5, 0.25 - stepSwing * 0.5, stand);
-      if (rightArm.current) rightArm.current.rotation.x = lerp(groove * 0.5, 0.25 + stepSwing * 0.5, stand);
+      if (leftLeg.current) leftLeg.current.rotation.x = lerp(-1.42 + oddBeatTap, stepSwing, stand);
+      if (rightLeg.current) rightLeg.current.rotation.x = lerp(-1.42 + evenBeatTap, -stepSwing, stand);
+      if (leftArm.current) {
+        leftArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, 0.25 - stepSwing * 0.5, stand);
+      }
+      if (rightArm.current) {
+        rightArm.current.rotation.x = lerp(hitLag * 0.065 * vibe, 0.25 + stepSwing * 0.5, stand);
+      }
       return;
     }
 
     if (mode === "relax") {
-      // Scene 5 -> 6 (0.84 -> 0.94): arrives standing, then sits down & relaxes on the cozy pillow
+      // Scene 5 -> 6 (0.84 -> 0.94): arrives standing, then sits down & vibes softly on the cozy pillow
       const sitDown = smoothstep(0.84, 0.93, p);
       const settleBack = smoothstep(0.9, 0.97, p);
       const arriveWalk = (1 - sitDown) * Math.sin(t * 5.2) * 0.28;
+      const chillHit = beatHit(t, 78) * sitDown;
+      const chillSway = Math.sin((t * 78 * Math.PI) / 60) * sitDown;
 
       if (group.current) {
-        const breathe = Math.sin(t * 1.4) * 0.01 * sitDown;
+        const breathe = chillHit * 0.012;
         group.current.position.y = lerp(0.32, 0.0, sitDown) + breathe;
         group.current.rotation.x = lerp(0, -0.18, settleBack);
         group.current.position.z = lerp(-0.18, 0.04, sitDown);
       }
 
       if (torso.current) {
-        torso.current.rotation.x = lerp(0.03, -0.14, sitDown) + Math.sin(t * 1.8) * 0.016;
-        torso.current.rotation.z = Math.sin(t * 0.9) * 0.018;
+        torso.current.rotation.x = lerp(0.03, -0.14, sitDown) + chillHit * 0.038;
+        torso.current.rotation.z = chillSway * 0.032;
       }
 
       if (head.current) {
-        head.current.rotation.x = 0.05 + Math.sin(t * 1.8 - 0.3) * 0.04;
-        head.current.rotation.y = Math.sin(t * 0.5) * 0.1;
-        head.current.rotation.z = -0.04 + Math.sin(t * 0.8) * 0.03;
+        head.current.rotation.x = 0.04 + chillHit * 0.12;
+        head.current.rotation.y = Math.sin(t * 0.55) * 0.1;
+        head.current.rotation.z = -0.03 + chillSway * 0.06;
       }
 
       if (leftLegYaw.current) leftLegYaw.current.rotation.y = lerp(0, -0.56, sitDown);
       if (rightLegYaw.current) rightLegYaw.current.rotation.y = lerp(0, 0.56, sitDown);
-      if (leftLeg.current) leftLeg.current.rotation.x = lerp(arriveWalk, -1.42, sitDown);
-      if (rightLeg.current) rightLeg.current.rotation.x = lerp(-arriveWalk, -1.42, sitDown);
-      if (leftArm.current) leftArm.current.rotation.x = lerp(-arriveWalk * 0.4, 0.02, sitDown);
-      if (rightArm.current) rightArm.current.rotation.x = lerp(arriveWalk * 0.4, 0.02, sitDown);
+      if (leftLeg.current) {
+        leftLeg.current.rotation.x = lerp(arriveWalk, -1.42 + Math.max(0, chillSway) * chillHit * 0.07, sitDown);
+      }
+      if (rightLeg.current) {
+        rightLeg.current.rotation.x = lerp(-arriveWalk, -1.42 + Math.max(0, -chillSway) * chillHit * 0.07, sitDown);
+      }
+      if (leftArm.current) leftArm.current.rotation.x = lerp(-arriveWalk * 0.4, chillHit * 0.05, sitDown);
+      if (rightArm.current) rightArm.current.rotation.x = lerp(arriveWalk * 0.4, chillHit * 0.05, sitDown);
       return;
     }
 
