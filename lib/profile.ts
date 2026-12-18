@@ -60,7 +60,7 @@ export const profile = {
     },
     {
       period: "Background",
-      role: "Mathematics & Computer Science (Placeholder)",
+      role: "Mathematics (Nazarbayev University)",
       organization: "Education / Studies",
       summary:
         "Add your degree, coursework, or foundational background here in lib/profile.ts.",
