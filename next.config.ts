@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "export",
+  images: {
+    unoptimized: true,
+  },
   // Point Turbopack at this project instead of the parent folder (there are
   // multiple lockfiles in the workspace).
   turbopack: {

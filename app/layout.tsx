@@ -14,7 +14,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://vlat247.vercel.app"),
+  metadataBase: new URL("https://vlat247.me"),
   title: {
     default: "Vladislav Solomonov — Frontend Engineer & Designer",
     template: "%s — Vladislav Solomonov",
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     "Interactive 3D cosmic portfolio of Vladislav Solomonov — Frontend Engineer & Designer based in Astana, Kazakhstan.",
   openGraph: {
     type: "website",
-    url: "https://vlat247.vercel.app",
+    url: "https://vlat247.me",
     title: "Vladislav Solomonov — Frontend Engineer & Designer",
     description:
       "Interactive 3D cosmic portfolio of Vladislav Solomonov — Frontend Engineer & Designer based in Astana, Kazakhstan.",
