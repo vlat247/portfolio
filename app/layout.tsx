@@ -24,9 +24,25 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: "https://vlat247.me",
+    siteName: "vlat247.me",
     title: "Vladislav Solomonov — Frontend Engineer & Designer",
     description:
       "Interactive 3D cosmic portfolio of Vladislav Solomonov — Frontend Engineer & Designer based in Astana, Kazakhstan.",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Vladislav Solomonov — Frontend Engineer & Designer",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Vladislav Solomonov — Frontend Engineer & Designer",
+    description:
+      "Interactive 3D cosmic portfolio of Vladislav Solomonov — Frontend Engineer & Designer based in Astana, Kazakhstan.",
+    images: ["/og-image.png"],
   },
 };
 
