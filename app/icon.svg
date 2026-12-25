@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="nebula-bg" cx="50%" cy="46%" r="62%">
+      <stop offset="0%" stop-color="#2e1f47" />
+      <stop offset="60%" stop-color="#130d21" />
+      <stop offset="100%" stop-color="#0b0812" />
+    </radialGradient>
+    <radialGradient id="star-corona" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#dfe8ff" stop-opacity="0.55" />
+      <stop offset="45%" stop-color="#8b9cf6" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#8b9cf6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="star-fill" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="52%" stop-color="#f4f1eb" />
+      <stop offset="100%" stop-color="#dfe8ff" />
+    </radialGradient>
+  </defs>
+
+  <!-- Cosmic rounded badge -->
+  <rect x="1" y="1" width="62" height="62" rx="16" fill="url(#nebula-bg)" />
+  <rect
+    x="1.75"
+    y="1.75"
+    width="60.5"
+    height="60.5"
+    rx="15.25"
+    stroke="#dfe8ff"
+    stroke-opacity="0.16"
+    stroke-width="1.5"
+  />
+
+  <!-- Soft astronomical corona -->
+  <circle cx="32" cy="32" r="24" fill="url(#star-corona)" />
+
+  <!-- Crisp pixel-star sparkles matching the WebGL starfield -->
+  <rect x="13" y="14" width="2.5" height="2.5" fill="#d6c1a1" fill-opacity="0.9" />
+  <rect x="48" y="47" width="2.2" height="2.2" fill="#dfe8ff" fill-opacity="0.78" />
+  <rect x="48" y="15" width="1.8" height="1.8" fill="#dfe8ff" fill-opacity="0.55" />
+
+  <!-- Main 4-point shining star -->
+  <path
+    d="M32 7C34.8 23.8 40.2 29.2 57 32C40.2 34.8 34.8 40.2 32 57C29.2 40.2 23.8 34.8 7 32C23.8 29.2 29.2 23.8 32 7Z"
+    fill="url(#star-fill)"
+  />
+
+  <!-- Bright pinpoint stellar nucleus -->
+  <circle cx="32" cy="32" r="4" fill="#ffffff" />
+</svg>
